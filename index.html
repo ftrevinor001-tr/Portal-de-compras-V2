@@ -1843,11 +1843,11 @@ async function archivarDetalleViejo(){
     let A=null;try{A=await leerGzJSON(ruta);}catch(e){}
     if(!A||!A.dias)A={mes,cols:ARCH_COLS,dias:{}};
     for(const f of porMes[mes]){
-      let ultimo=0,filas=[];
-      for(let p=0;p<100;p++){
-        const{data,error}=await sb.from('detalle_diario').select('id,'+ARCH_COLS.join(',')).eq('fecha',f).gt('id',ultimo).order('id',{ascending:true}).limit(1000);
+      let ultimo='',filas=[];
+      for(let p=0;p<100;p++){   // por (fecha, clave): usa el índice único y no se cuelga
+        const{data,error}=await sb.from('detalle_diario').select(ARCH_COLS.join(',')).eq('fecha',f).gt('clave',ultimo).order('clave',{ascending:true}).limit(1000);
         if(error)throw new Error('leer '+f+': '+error.message);
-        if(!data||!data.length)break;ultimo=data[data.length-1].id;data.forEach(r=>filas.push(ARCH_COLS.map(c=>r[c])));if(data.length<1000)break;
+        if(!data||!data.length)break;ultimo=data[data.length-1].clave;data.forEach(r=>filas.push(ARCH_COLS.map(c=>r[c])));if(data.length<1000)break;
       }
       if(filas.length)A.dias[f]=filas;   // si ya estaba en el archivo y la tabla está vacía, se conserva lo archivado
     }
@@ -1858,7 +1858,7 @@ async function archivarDetalleViejo(){
     const V=JSON.parse(z.gz?await new Response(z.body.stream().pipeThrough(new DecompressionStream('gzip'))).text():await z.body.text());
     for(const f of porMes[mes]){
       const n=V&&V.dias&&V.dias[f]?V.dias[f].length:0;
-      const{count,error:ec}=await sb.from('detalle_diario').select('id',{count:'exact',head:true}).eq('fecha',f);
+      const{count,error:ec}=await sb.from('detalle_diario').select('clave',{count:'exact',head:true}).eq('fecha',f);
       if(ec)throw new Error('contar '+f+': '+ec.message);
       if(!n||n<(count||0))throw new Error('el archivo de '+mes+' no quedó completo para el '+f+' ('+n+' de '+count+'); no se borra nada');
       const{error:ed}=await sb.from('detalle_diario').delete().eq('fecha',f);
