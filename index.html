@@ -1828,7 +1828,7 @@ async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
 // ── Archivo del detalle diario (dic-2026): en la base se quedan los últimos DIAS_DETALLE días; los anteriores se guardan
 // comprimidos por mes en Storage (plan/detalle_archivo/AAAA-MM.json.gz) y se borran de la tabla. El día sigue en dias_cargados
 // (archivado=true) para que una carga vieja no lo vuelva a meter.
-const DIAS_DETALLE=90, ARCH_COLS=['clave','nombre','marca','unidad','clasificacion','existencias','grupo','comprador','rotacion','t_entrega','obj_meses','meses_inv','estatus','reorden','back_order'];
+const DIAS_DETALLE=60, ARCH_COLS=['clave','nombre','marca','unidad','clasificacion','existencias','grupo','comprador','rotacion','t_entrega','obj_meses','meses_inv','estatus','reorden','back_order'];
 async function archivarDetalleViejo(){
   const{data:dc,error:e0}=await sb.from('dias_cargados').select('fecha,archivado').order('fecha',{ascending:true});
   if(e0)throw new Error('leer dias_cargados: '+e0.message);
