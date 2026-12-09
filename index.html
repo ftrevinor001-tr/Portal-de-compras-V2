@@ -1744,6 +1744,28 @@ async function sinRestringidas(payload,rawUse,rawDUse,nombre,restr){
   await new Promise(r=>setTimeout(r,30));
   return{p:buildData(raw2,rawD2,nombre),n:rawDUse.length-rawD2.length};
 }
+// ── Bono congelado (dic-2026): las series del Excel hasta nov-2026 ya no cambian; se guardan una vez en Storage
+// y Admin deja de descargar todo el detalle diario en cada carga.
+const BONO_RUTA='plan/bono_excel_hasta_2026-11.json.gz';
+async function leerGzJSON(ruta){
+  const{data,error}=await sb.storage.from('respaldos').download(ruta);
+  if(error||!data)return null;
+  const txt=ruta.endsWith('.gz')?await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text():await data.text();
+  return JSON.parse(txt);
+}
+async function bonoCongelado(){
+  try{const b=await leerGzJSON(BONO_RUTA);if(b&&b.fechas&&b.fechas.length)return b;}catch(e){}
+  // Primera vez: se toma del Histórico V2 ya publicado (se armó con todo el detalle) y se guarda congelado
+  try{const{data:meta}=await sb.from('datasets').select('payload').eq('clave','faltantes_v2').maybeSingle();
+    const v=meta&&meta.payload&&meta.payload.ruta?await leerGzJSON(meta.payload.ruta):null;
+    if(v&&v.bonoX&&v.bonoX.fechas&&v.bonoX.fechas.length){await guardarBono(v.bonoX);return v.bonoX;}}catch(e){}
+  return null;
+}
+async function guardarBono(b){
+  const z=await gzipBlob(JSON.stringify(b));
+  const up=await sb.storage.from('respaldos').upload(BONO_RUTA,z.body,{upsert:true,cacheControl:'0',contentType:'application/octet-stream'});
+  if(up.error)throw new Error('Storage (bono): '+up.error.message);
+}
 async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
   op=op||{};
   log('🪶 Histórico de Inventarios V2: preparando versión ligera'+(op.portal?' con el cálculo del portal':'')+'…');
@@ -1751,8 +1773,9 @@ async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
   const sr=await sinRestringidas(payload,rawUse,rawDUse,nombre,restr);let p=sr.p;
   if(sr.n)log('   🚫 '+sr.n.toLocaleString()+' filas en faltante de claves restringidas descontadas');
   // Bono: hasta noviembre 2026 se califica con el estatus del Excel (series por día de esos meses)
-  let bonoX=null;
-  if(op.excel){try{
+  let bonoX=op.bonoX||null;
+  if(bonoX)log('   🏅 Bono: series del Excel hasta noviembre 2026 congeladas ('+bonoX.fechas.length+' días).');
+  else if(op.excel){try{
     const x=(await sinRestringidas(op.excel.payload,op.excel.raw,op.excel.rawD,nombre,restr)).p;
     const H='2026-11-31',cut=o=>{if(!o)return o;const r={};Object.keys(o).forEach(k=>{const v=o[k];r[k]=(v&&typeof v==='object'&&!Array.isArray(v))?(/^\d{4}-\d{2}-\d{2}$/.test(Object.keys(v)[0]||'')?Object.fromEntries(Object.entries(v).filter(([d])=>d<=H)):cut(v)):v;});return r;};
     const totalByDay=Object.fromEntries(Object.entries(x.totalByDay||{}).filter(([d])=>d<=H));
@@ -1760,6 +1783,7 @@ async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
       clavesTotal:Object.fromEntries(Object.entries(x.clavesTotal||{}).filter(([d])=>d<=H)),CDATA:x.CDATA,AREA:x.AREA,compradores:x.compradores,
       compByDay:cut(x.compByDay),compClByDay:cut(x.compClByDay),totalByDay,clasByDay:cut(x.clasByDay)};
     log('   🏅 Bono: se guardan las series del Excel hasta noviembre 2026 ('+bonoX.fechas.length+' días).');
+    try{await guardarBono(bonoX);log('   🧊 Bono congelado en Storage: las siguientes cargas ya no leen todo el detalle.');}catch(e){log('   ⚠️ '+e.message);}
   }catch(e){log('   ⚠️ No se pudo preparar la serie del Excel para el bono: '+e.message);}}
   // Claves en faltante por día (para la lupa del pico): [clave,nombre,marca,comprador,rotación,BO,ABC]
   const faltDia={};
@@ -1801,6 +1825,49 @@ async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
 }
 
 // ── Guardar el detalle diario en Supabase, solo los días que aún no están ──
+// ── Archivo del detalle diario (dic-2026): en la base se quedan los últimos DIAS_DETALLE días; los anteriores se guardan
+// comprimidos por mes en Storage (plan/detalle_archivo/AAAA-MM.json.gz) y se borran de la tabla. El día sigue en dias_cargados
+// (archivado=true) para que una carga vieja no lo vuelva a meter.
+const DIAS_DETALLE=90, ARCH_COLS=['clave','nombre','marca','unidad','clasificacion','existencias','grupo','comprador','rotacion','t_entrega','obj_meses','meses_inv','estatus','reorden','back_order'];
+async function archivarDetalleViejo(){
+  const{data:dc,error:e0}=await sb.from('dias_cargados').select('fecha,archivado').order('fecha',{ascending:true});
+  if(e0)throw new Error('leer dias_cargados: '+e0.message);
+  const fechas=(dc||[]).map(d=>String(d.fecha).slice(0,10));if(!fechas.length)return;
+  const lim=new Date(fechas[fechas.length-1]+'T12:00:00');lim.setDate(lim.getDate()-DIAS_DETALLE);const corte=lim.toISOString().slice(0,10);
+  const viejos=(dc||[]).filter(d=>!d.archivado&&String(d.fecha).slice(0,10)<corte).map(d=>String(d.fecha).slice(0,10));
+  if(!viejos.length){log('   🗄️ Detalle diario: nada que archivar (se guardan los últimos '+DIAS_DETALLE+' días).');return;}
+  log('   🗄️ Archivando '+viejos.length+' día(s) del detalle anteriores al '+corte+' (comprimidos por mes en Storage)…');
+  const porMes={};viejos.forEach(f=>(porMes[f.slice(0,7)]=porMes[f.slice(0,7)]||[]).push(f));
+  for(const mes of Object.keys(porMes).sort()){
+    const ruta='plan/detalle_archivo/'+mes+'.json.gz';
+    let A=null;try{A=await leerGzJSON(ruta);}catch(e){}
+    if(!A||!A.dias)A={mes,cols:ARCH_COLS,dias:{}};
+    for(const f of porMes[mes]){
+      let ultimo=0,filas=[];
+      for(let p=0;p<100;p++){
+        const{data,error}=await sb.from('detalle_diario').select('id,'+ARCH_COLS.join(',')).eq('fecha',f).gt('id',ultimo).order('id',{ascending:true}).limit(1000);
+        if(error)throw new Error('leer '+f+': '+error.message);
+        if(!data||!data.length)break;ultimo=data[data.length-1].id;data.forEach(r=>filas.push(ARCH_COLS.map(c=>r[c])));if(data.length<1000)break;
+      }
+      if(filas.length)A.dias[f]=filas;   // si ya estaba en el archivo y la tabla está vacía, se conserva lo archivado
+    }
+    const z=await gzipBlob(JSON.stringify(A));
+    const up=await sb.storage.from('respaldos').upload(ruta,z.body,{upsert:true,cacheControl:'0',contentType:'application/octet-stream'});
+    if(up.error)throw new Error('Storage ('+mes+'): '+up.error.message);
+    // Verificación: se descomprime lo que se subió y se compara el número de filas de cada día antes de borrar
+    const V=JSON.parse(z.gz?await new Response(z.body.stream().pipeThrough(new DecompressionStream('gzip'))).text():await z.body.text());
+    for(const f of porMes[mes]){
+      const n=V&&V.dias&&V.dias[f]?V.dias[f].length:0;
+      const{count,error:ec}=await sb.from('detalle_diario').select('id',{count:'exact',head:true}).eq('fecha',f);
+      if(ec)throw new Error('contar '+f+': '+ec.message);
+      if(!n||n<(count||0))throw new Error('el archivo de '+mes+' no quedó completo para el '+f+' ('+n+' de '+count+'); no se borra nada');
+      const{error:ed}=await sb.from('detalle_diario').delete().eq('fecha',f);
+      if(ed)throw new Error('borrar '+f+': '+ed.message);
+      await sb.from('dias_cargados').update({archivado:true}).eq('fecha',f);
+    }
+    log('      • '+mes+': '+porMes[mes].length+' día(s) archivados ('+Math.round(z.body.size/1024)+' KB) y borrados de la base');
+  }
+}
 async function guardarDiasNuevos(rawD){
   if(!rawD||!rawD.length){log('   (sin filas de Detalle para guardar)');return;}
   // 1. Ver qué días ya están cargados en la base
@@ -1908,6 +1975,8 @@ async function procesarExcel(file){
     log('💾 Guardando en base de datos…');
     try{ await guardarDiasNuevos(rawD); }
     catch(e){ log('⚠️ Guardado en base: '+e.message+' (se continúa con el Excel)'); }
+    try{ await archivarDetalleViejo(); }
+    catch(e){ log('⚠️ Archivo del detalle: '+e.message+' (no se borró nada de ese mes; se reintenta en la próxima carga)'); }
     // ── Primera fecha con existencia por clave (hoja Historico de faltantes): separa NUEVA de SIN MOVIMIENTO ──
     let rawH=null;const wsHist0=wb.Sheets['Historico de faltantes'];
     if(wsHist0){log('⚙️ Leyendo Historico de faltantes…');await new Promise(r=>setTimeout(r,50));rawH=XLSX.utils.sheet_to_json(wsHist0,{raw:false,defval:''});
@@ -1918,7 +1987,10 @@ async function procesarExcel(file){
 
     // ── RECONSTRUIR todo el histórico desde la base de datos ──
     let rawUse=raw, rawDUse=rawD;
-    try{
+    // Con el bono congelado ya no hace falta leer todo el detalle diario (solo servía para el bono hasta nov-2026)
+    const bonoFrio=await bonoCongelado();
+    if(bonoFrio)log('🧊 Bono hasta noviembre 2026 congelado ('+bonoFrio.fechas.length+' días): no se lee el detalle completo.');
+    if(!bonoFrio)try{
       log('📥 Leyendo histórico completo desde la base…');
       const baseRows=await descargarDetalleBase(log);
       if(baseRows&&baseRows.length){
@@ -1940,9 +2012,9 @@ async function procesarExcel(file){
     }
 
     // Con el estatus del Excel solo se arma el bono (hasta noviembre 2026) y el respaldo si no hay fotos del portal
-    log('🧮 Calculando la serie con el estatus del Excel (solo para el bono hasta nov-2026)…');
+    if(!bonoFrio)log('🧮 Calculando la serie con el estatus del Excel (solo para el bono hasta nov-2026)…');
     await new Promise(r=>setTimeout(r,50));
-    const payloadX=buildData(rawUse,rawDUse,file.name);
+    const payloadX=buildData(rawUse,rawDUse,file.name);   // con el bono congelado es solo el Excel del día (respaldo si no hay fotos del portal)
     const rawX=rawUse,rawDX=rawDUse;
     // ── Estatus y meses de inventario del PORTAL: fotos diarias del Cálculo diario ──
     let payload=payloadX,fuente='excel';
@@ -1977,7 +2049,7 @@ async function procesarExcel(file){
     const up=await sb.storage.from('respaldos').upload(ruta,body,{upsert:true,contentType:'application/octet-stream'});
     if(up.error) throw new Error('Storage: '+up.error.message);
     // ── V2: versión ligera para Histórico Faltantes (sin el detalle diario completo) ──
-    try{ await publicarFaltantesV2(payload,rawUse,rawDUse,file.name,fuente==='portal'?{portal:true,excel:{payload:payloadX,raw:rawX,rawD:rawDX}}:{}); }
+    try{ await publicarFaltantesV2(payload,rawUse,rawDUse,file.name,fuente==='portal'?(bonoFrio?{portal:true,bonoX:bonoFrio}:{portal:true,excel:{payload:payloadX,raw:rawX,rawD:rawDX}}):{}); }
     catch(e){ log('⚠️ Histórico de Inventarios V2 no se publicó: '+e.message); }
 
     const version=Date.now().toString();
