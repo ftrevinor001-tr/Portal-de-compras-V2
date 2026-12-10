@@ -289,6 +289,30 @@
         </div>
 
         <div class="admin-card">
+          <h2>🕰️ Consulta histórica (días archivados)</h2>
+          <p class="desc">La base guarda solo los últimos 60 días del detalle diario; los días anteriores quedan comprimidos por mes en el respaldo. Aquí puedes <b>descargarlos a Excel</b> o <b>publicar sus faltantes para consulta</b> (tabla ligera <i>detalle_hist</i>, solo filas en FALTANTE), para hacer análisis de más de 60 días. Los días que se archiven de aquí en adelante publican sus faltantes solos.</p>
+          <div id="hist-meses" style="font-size:13px;color:#495057;margin-bottom:10px">Cargando meses archivados…</div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Estatus (Excel)</label>
+              <select id="hist-est" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px">
+                <option value="F">Solo faltantes</option><option value="FR">Faltantes y riesgo</option><option value="T">Todas las claves</option>
+              </select>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Comprador (opcional)</label>
+              <input id="hist-comp" placeholder="Todos" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;width:200px">
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="abtn" onclick="histExcel()" id="hist-btn-xl" style="background:#2d6a4f">⬇ Descargar Excel de los meses marcados</button>
+            <button class="abtn" onclick="histPublicar()" id="hist-btn-pub" style="background:#1c4587">📤 Publicar faltantes para consulta</button>
+          </div>
+          <div class="gate-err" id="hist-err" style="margin-top:8px"></div>
+          <div id="hist-log" style="font-size:12px;color:#495057;margin-top:8px;white-space:pre-line"></div>
+        </div>
+
+        <div class="admin-card">
           <h2>🗄️ Liberar espacio (respaldar y borrar días)</h2>
           <p class="desc">Descarga a Excel un rango de días guardados en la base y, una vez respaldados, bórralos de la base de datos para liberar espacio. <b>Paso 1:</b> descarga el respaldo. <b>Paso 2:</b> confirma el borrado.</p>
           <div id="bk-info" style="font-size:12px;color:#6b7a99;margin-bottom:10px">Cargando días disponibles…</div>
@@ -529,7 +553,7 @@ function switchTab(i){
   document.querySelectorAll('.frame-wrap').forEach((f,j)=>f.classList.toggle('active',j===i));
   loadTab(i);
   if(i===0){ cargarResumen(); ajustarBotonesResumen(); }
-  if(i===6&&esAdmin){document.getElementById('adm-lock').style.display='none';document.getElementById('adm-open').style.display='block';try{cargarDiasDisponibles();}catch(e){}try{cargarMotivosAdmin();}catch(e){}try{cargarRestriccionesAdmin();}catch(e){}}
+  if(i===6&&esAdmin){document.getElementById('adm-lock').style.display='none';document.getElementById('adm-open').style.display='block';try{cargarDiasDisponibles();}catch(e){}try{cargarMotivosAdmin();}catch(e){}try{cargarRestriccionesAdmin();}catch(e){}try{cargarHistInfo();}catch(e){}}
 }
 function hideLd(i){const l=document.getElementById('ld-'+i);if(l)l.classList.add('hidden');}
 window.hideLd=hideLd;
@@ -1166,6 +1190,7 @@ async function adminLogin(){
   try{ cargarDiasDisponibles(); }catch(e){}
   try{ cargarMotivosAdmin(); }catch(e){}
   try{ cargarRestriccionesAdmin(); }catch(e){}
+  try{ cargarHistInfo(); }catch(e){}
   try{ ajustarBotonesResumen(); }catch(e){}
 }
 function log(msg){const p=document.getElementById('prog');p.style.display='block';p.textContent+=msg+'\n';p.scrollTop=p.scrollHeight;}
@@ -1829,6 +1854,83 @@ async function publicarFaltantesV2(payload,rawUse,rawDUse,nombre,op){
 // comprimidos por mes en Storage (plan/detalle_archivo/AAAA-MM.json.gz) y se borran de la tabla. El día sigue en dias_cargados
 // (archivado=true) para que una carga vieja no lo vuelva a meter.
 const DIAS_DETALLE=60, ARCH_COLS=['clave','nombre','marca','unidad','clasificacion','existencias','grupo','comprador','rotacion','t_entrega','obj_meses','meses_inv','estatus','reorden','back_order'];
+
+// ── Consulta histórica (dic-2026): lee los meses archivados en Storage; los exporta a Excel o publica sus
+// faltantes en detalle_hist (tabla ligera) para consultas de más de 60 días (vista v_faltantes_completo).
+const HIST_PREF='plan/detalle_archivo', HIST_COLS=['clave','nombre','marca','grupo','comprador','rotacion','clasificacion','existencias','back_order','meses_inv','estatus'];
+function filasHist(A,filtro){
+  const cols=A.cols||ARCH_COLS,ix={};cols.forEach((c,i)=>ix[c]=i);const out=[];
+  Object.keys(A.dias||{}).sort().forEach(f=>(A.dias[f]||[]).forEach(r=>{const o={fecha:f};cols.forEach((c,i)=>o[c]=r[i]);if(!filtro||filtro(o))out.push(o);}));
+  return out;
+}
+async function publicarHist(filas,lg){
+  const rows=filas.map(o=>{const x={fecha:o.fecha};HIST_COLS.forEach(c=>x[c]=o[c]===undefined?null:o[c]);x.clave=String(x.clave);return x;});
+  for(let i=0;i<rows.length;i+=500){
+    const{error}=await sb.from('detalle_hist').upsert(rows.slice(i,i+500),{onConflict:'fecha,clave'});
+    if(error)throw new Error('detalle_hist: '+error.message);
+    if(lg)lg.textContent='Publicadas '+Math.min(i+500,rows.length).toLocaleString()+' de '+rows.length.toLocaleString()+' filas…';
+  }
+  return rows.length;
+}
+async function cargarHistInfo(){
+  const box=document.getElementById('hist-meses');if(!box)return;
+  try{
+    const{data,error}=await sb.storage.from('respaldos').list(HIST_PREF,{limit:200});
+    if(error)throw new Error(error.message);
+    const meses=(data||[]).map(o=>o.name).filter(n=>/^\d{4}-\d{2}\.json(\.gz)?$/.test(n)).map(n=>n.slice(0,7)).sort();
+    if(!meses.length){box.textContent='Todavía no hay meses archivados: todos los días están en la base.';return;}
+    const info=[];
+    for(const m of meses){
+      const fin=new Date(m+'-01T12:00:00');fin.setMonth(fin.getMonth()+1);fin.setDate(0);
+      const{count}=await sb.from('detalle_hist').select('clave',{count:'exact',head:true}).gte('fecha',m+'-01').lte('fecha',fin.toISOString().slice(0,10));
+      info.push({m,n:count||0});
+    }
+    box.innerHTML=info.map(x=>`<label style="display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0"><input type="checkbox" class="hist-chk" value="${x.m}" checked> <b>${x.m}</b> <span style="color:${x.n?'#2e7d32':'#b7791f'}">${x.n?x.n.toLocaleString()+' faltantes publicados':'sin publicar'}</span></label>`).join('');
+  }catch(e){box.textContent='No se pudieron leer los meses archivados: '+e.message;}
+}
+function histSel(){return [...document.querySelectorAll('.hist-chk:checked')].map(c=>c.value);}
+async function histPublicar(){
+  const err=document.getElementById('hist-err'),lg=document.getElementById('hist-log'),btn=document.getElementById('hist-btn-pub');
+  err.style.display='none';lg.textContent='';const meses=histSel();
+  if(!meses.length){err.style.display='block';err.style.color='#c0392b';err.textContent='Marca al menos un mes.';return;}
+  btn.disabled=true;
+  try{
+    let tot=0;
+    for(const m of meses){
+      lg.textContent='Leyendo '+m+'…';
+      const A=await leerGzJSON(HIST_PREF+'/'+m+'.json.gz')||await leerGzJSON(HIST_PREF+'/'+m+'.json');
+      if(!A||!A.dias)throw new Error('no se pudo leer el archivo de '+m);
+      const n=await publicarHist(filasHist(A,o=>o.estatus==='FALTANTE'),lg);tot+=n;
+    }
+    lg.textContent='✅ Publicados '+tot.toLocaleString()+' faltantes de '+meses.join(', ')+'. Ya se pueden consultar junto con la base (vista v_faltantes_completo).';
+    cargarHistInfo();
+  }catch(e){err.style.display='block';err.style.color='#c0392b';err.textContent='Error al publicar: '+e.message;}
+  finally{btn.disabled=false;}
+}
+async function histExcel(){
+  const err=document.getElementById('hist-err'),lg=document.getElementById('hist-log'),btn=document.getElementById('hist-btn-xl');
+  err.style.display='none';lg.textContent='';const meses=histSel();
+  if(!meses.length){err.style.display='block';err.style.color='#c0392b';err.textContent='Marca al menos un mes.';return;}
+  const est=document.getElementById('hist-est').value,comp=(document.getElementById('hist-comp').value||'').trim().toUpperCase();
+  const okEst=e=>est==='T'||e==='FALTANTE'||(est==='FR'&&e==='RIESGO');
+  btn.disabled=true;
+  try{
+    let todo=[];
+    for(const m of meses){
+      lg.textContent='Leyendo '+m+'…';
+      const A=await leerGzJSON(HIST_PREF+'/'+m+'.json.gz')||await leerGzJSON(HIST_PREF+'/'+m+'.json');
+      if(!A||!A.dias)throw new Error('no se pudo leer el archivo de '+m);
+      todo=todo.concat(filasHist(A,o=>okEst(o.estatus)&&(!comp||String(o.comprador||'').toUpperCase().includes(comp))));
+    }
+    if(!todo.length){err.style.display='block';err.style.color='#c0392b';err.textContent='No hay filas con ese filtro.';return;}
+    if(todo.length>400000)throw new Error(todo.length.toLocaleString()+' filas es demasiado para un Excel: filtra por comprador o por estatus.');
+    lg.textContent='Generando Excel con '+todo.length.toLocaleString()+' filas…';
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(todo),'detalle_archivado');
+    const nombre='historico_'+meses[0]+(meses.length>1?'_a_'+meses[meses.length-1]:'')+(comp?'_'+comp.replace(/\s+/g,'_'):'')+'.xlsx';
+    XLSX.writeFile(wb,nombre);lg.textContent='✅ Descargado: '+nombre+' ('+todo.length.toLocaleString()+' filas).';
+  }catch(e){err.style.display='block';err.style.color='#c0392b';err.textContent='Error: '+e.message;}
+  finally{btn.disabled=false;}
+}
 async function archivarDetalleViejo(){
   const{data:dc,error:e0}=await sb.from('dias_cargados').select('fecha,archivado').order('fecha',{ascending:true});
   if(e0)throw new Error('leer dias_cargados: '+e0.message);
@@ -1861,6 +1963,8 @@ async function archivarDetalleViejo(){
       const{count,error:ec}=await sb.from('detalle_diario').select('clave',{count:'exact',head:true}).eq('fecha',f);
       if(ec)throw new Error('contar '+f+': '+ec.message);
       if(!n||n<(count||0))throw new Error('el archivo de '+mes+' no quedó completo para el '+f+' ('+n+' de '+count+'); no se borra nada');
+      try{await publicarHist(filasHist({cols:ARCH_COLS,dias:{[f]:V.dias[f]}},o=>o.estatus==='FALTANTE'));}
+      catch(e){log('      ⚠️ '+f+': no se publicaron sus faltantes para consulta ('+e.message+'); se pueden publicar después desde Consulta histórica');}
       const{error:ed}=await sb.from('detalle_diario').delete().eq('fecha',f);
       if(ed)throw new Error('borrar '+f+': '+ed.message);
       await sb.from('dias_cargados').update({archivado:true}).eq('fecha',f);
