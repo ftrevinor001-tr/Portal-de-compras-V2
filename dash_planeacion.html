@@ -458,19 +458,51 @@ function pintarTablero(){
   kpisIndicadores();
   pintarTendencia();pintarHist(rows);pintarCriticas(rows);
 }
+// Tablero (dic-2026): las tarjetas de Target y OTIF solo leen el MES en curso; las pestañas Target y OTIF cargan
+// todo el historial cuando se abren. Antes el Tablero bajaba todas las alarmas y todas las OCs cerradas (≈125 consultas).
+const ALM_COLS='id,clave,comprador,fecha_alarma,fecha_fin,tipo,demanda,existencias,bo,meses_inv,sugerida,sugerida_empaque,resultado_target,oc_folio,fecha_oc,dias_dif,nota,t_entrega';
+const almNorm=a=>({...a,fecha_alarma:P.d10(a.fecha_alarma),fecha_fin:P.d10(a.fecha_fin),fecha_oc:P.d10(a.fecha_oc)});
+const MESK={};
+async function alarmasMes(mes){
+  if(S.alarmas)return S.alarmas.filter(a=>String(a.fecha_alarma).slice(0,7)===mes);
+  if(MESK.al&&MESK.al.mes===mes)return MESK.al.d;
+  if(!S.metaCfg){try{const{data}=await sb.from('plan_config').select('valor').eq('id','bono_objetivos').maybeSingle();S.metaCfg=(data&&data.valor)||{};}catch(e){S.metaCfg={};}}
+  let al;try{al=await todo(()=>sb.from('plan_alarmas').select(ALM_COLS+',dias_agotar').gte('fecha_alarma',mes+'-01').order('fecha_alarma').order('id'));}
+  catch(e){al=await todo(()=>sb.from('plan_alarmas').select(ALM_COLS).gte('fecha_alarma',mes+'-01').order('fecha_alarma').order('id'));}
+  const d=al.map(almNorm).filter(a=>String(a.fecha_alarma).slice(0,7)===mes);MESK.al={mes,d};return d;
+}
+async function otifMes(mes){
+  if(S.otif)return S.otif.filter(l=>l.mes===mes);
+  if(MESK.ot&&MESK.ot.mes===mes)return MESK.ot.d;
+  const cer=await todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').gte('cerrada_en',mes+'-01').order('folio').order('clave'));
+  const fol=[...new Set(cer.map(l=>Number(l.folio)))];
+  const [rec,reales,cmp]=await Promise.all([
+    P.enLotes(fol,150,lote=>todo(()=>sb.from('plan_recepciones').select('folio,clave,fecha,cantidad').in('folio',lote).order('folio').order('clave').order('fecha'))),
+    P.cargarReales(sb,fol),
+    P.enLotes(fol,150,lote=>todo(()=>sb.from('plan_oc_compromiso').select('folio,fecha').in('folio',lote).order('folio')))]);
+  const comp=new Map(cmp.filter(c=>c.fecha).map(c=>[Number(c.folio),P.d10(c.fecha)]));
+  const lt=new Map(S.claves.map(r=>[Number(r.c),r.lt]));
+  const d=lineasOTIF(cer,P.recepMapa(rec,reales),comp,lt).filter(l=>l.mes===mes);MESK.ot={mes,d};return d;
+}
 async function kpisIndicadores(){
   try{
-    await cargarAlarmas();const mes=(S.fecha||hoy()).slice(0,7);
-    const al=S.alarmas.filter(a=>String(a.fecha_alarma).slice(0,7)===mes&&compOk(a.comprador));const t=resumenTarget(al).gen;
+    const mes=(S.fecha||hoy()).slice(0,7);
+    const al=(await alarmasMes(mes)).filter(a=>compOk(a.comprador));const t=resumenTarget(al).gen;
     if($('k-tgt')){$('k-tgt').textContent=pctTxt(t.target);$('k-tgt2').textContent=fmtN(t.ok)+' de '+fmtN(t.n)+' alarmas evaluadas · '+fmtN(t.pend)+' en plazo';}
-    await cargarOTIF();const ol=S.otif.filter(l=>l.mes===mes&&compOk(l.comprador));const g=ol.length?P.otifResumen(ol.map(x=>({...x,g:'G'})),'g')[0]:null;
+    const ol=(await otifMes(mes)).filter(l=>compOk(l.comprador));const g=ol.length?P.otifResumen(ol.map(x=>({...x,g:'G'})),'g')[0]:null;
     if($('k-otif')){$('k-otif').textContent=pctTxt(g&&g.otif);$('k-otif2').textContent=fmtN(ol.length)+' líneas cerradas en '+fmtMes(mes);}
   }catch(e){if($('k-tgt'))$('k-tgt').textContent='—';}
 }
-async function cargarHist(){if(S.hist)return;S.hist=await todo(()=>sb.from('plan_estatus_hist').select('fecha,comprador,base,estatus,claves').order('fecha').order('comprador').order('base').order('estatus'));}
+// Tendencia: se leen solo los días del rango elegido (30 o 90); «Todo» lee el historial completo una vez
+async function cargarHist(desde){
+  if(S.hist&&(S.histDesde==null||(desde&&desde>=S.histDesde)))return;
+  S.hist=await todo(()=>{let q=sb.from('plan_estatus_hist').select('fecha,comprador,base,estatus,claves');if(desde)q=q.gte('fecha',desde);return q.order('fecha').order('comprador').order('base').order('estatus');});
+  S.histDesde=desde||null;
+}
 async function pintarTendencia(){
   const el=$('tr-chart');
-  try{await cargarHist();}catch(e){el.innerHTML='<div class="empty">No se pudo leer el historial ('+esc(e.message)+'). ¿Ya corriste plan_tablas_6.sql?</div>';return;}
+  const dias0=+$('tr-rango').value,desde0=dias0<9999?new Date(Date.now()-dias0*864e5).toISOString().slice(0,10):null;
+  try{await cargarHist(desde0);}catch(e){el.innerHTML='<div class="empty">No se pudo leer el historial ('+esc(e.message)+'). ¿Ya corriste plan_tablas_6.sql?</div>';return;}
   const dias=+$('tr-rango').value;const desde=new Date(Date.now()-dias*864e5).toISOString().slice(0,10);
   const t=serieTendencia(S.hist,S.base,compSel(),dias<9999?desde:null);
   $('tr-sub').textContent=t.fechas.length?t.fechas.length+' cortes · del '+fmtF(t.fechas[0])+' al '+fmtF(t.fechas[t.fechas.length-1]):'';
