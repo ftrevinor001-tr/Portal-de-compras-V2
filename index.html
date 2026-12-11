@@ -2744,12 +2744,12 @@ async function openTg(){
   if('negritas' in cfg)document.getElementById('tg-negritas').checked=cfg.negritas;
   if('coment' in cfg)document.getElementById('tg-coment').checked=cfg.coment;
   if(cfg.aviso!=null&&cfg.aviso!=='')document.getElementById('tg-aviso').value=cfg.aviso;
-  document.getElementById('tg-ov').classList.add('on');
+  document.getElementById('tg-ov').classList.add('on');document.body.classList.add('tg-abierto');
   document.getElementById('tg-msg').textContent='';
   document.getElementById('tg-txt').value='Leyendo el cálculo del portal…';
   await tgCargar();
 }
-function closeTg(){document.getElementById('tg-ov').classList.remove('on');}
+function closeTg(){document.getElementById('tg-ov').classList.remove('on');document.body.classList.remove('tg-abierto');}
 
 // Carga fechas disponibles y totales (una vez)
 async function tgFechas(){
@@ -3140,7 +3140,7 @@ function rgPorComprador(F){
   return Object.values(m).sort((x,y)=>y.accion-x.accion||y.alto-x.alto||x.c.localeCompare(y.c));
 }
 async function openRiesgo(){
-  document.getElementById('rg-ov').classList.add('on');
+  document.getElementById('rg-ov').classList.add('on');document.body.classList.add('rg-abierto');
   const st=document.getElementById('rg-st');st.textContent='⏳ leyendo el cálculo del portal…';
   try{
     const E=await estadoPortal();await cargarRestrRG();RG.E=E;RG.d=rgFilas(E,rgConBO());rgAvisoBO();
@@ -3160,7 +3160,7 @@ function rgAvisoBO(){const x=document.getElementById('rg-boav');if(!x)return;con
   x.innerHTML=c?'🚚 <b>Considerando el BO actual del CEDI</b>: la existencia más lo que viene en camino. Las claves que salen de riesgo con el BO dependen de que ese BO llegue a tiempo.'
     :'📦 <b>Riesgo sin BO</b> (solo existencia), como el mensaje de Telegram: dependemos del BO del CEDI para que este riesgo no se haga faltante. Cambia a <b>Con BO del CEDI</b> para ver si el BO alcanza.';}
 function rgCambiaBO(){if(!RG.E)return;RG.d=rgFilas(RG.E,rgConBO());rgAvisoBO();renderRiesgo();}
-function closeRiesgo(){document.getElementById('rg-ov').classList.remove('on');}
+function closeRiesgo(){document.getElementById('rg-ov').classList.remove('on');document.body.classList.remove('rg-abierto');}
 function rgFiltro(){const v=id=>document.getElementById(id).value;const comp=v('rg-comp'),nv=v('rg-nv'),cls=v('rg-cls'),st=v('rg-st2'),acc=document.getElementById('rg-acc').checked;
   return r=>(!comp||tgComp(r)===comp)&&(!nv||r.nv===nv)&&(!cls||tgCls(r.rotacion)===cls)&&(!st||(r.nv==='ALTO'&&r.st===st))&&(!acc||rgAccion(r));}
 function renderRiesgo(){
@@ -3197,7 +3197,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElement
 #sg-ov{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:flex-start;justify-content:center;z-index:9998;overflow:auto;padding:20px 10px}
 #sg-ov.on{display:flex}
 /* Mientras está abierto Seguimiento, lo de atrás (Mi Resumen con sus gráficas y las pestañas) no se dibuja: evita que la PC se alente al desplazarse */
-body.sg-abierto .frame-wrap,body.sg-abierto #res-content,body.sg-abierto .res-wrap{visibility:hidden}
+body.sg-abierto .frame-wrap,body.sg-abierto #res-content,body.sg-abierto .res-wrap,
+body.tg-abierto .frame-wrap,body.tg-abierto #res-content,body.rg-abierto .frame-wrap,body.rg-abierto #res-content{visibility:hidden}
+#tg-ov,#rg-ov{background:rgba(15,23,42,.85)!important}
+#rg-body tr{content-visibility:auto;contain-intrinsic-size:auto 40px}
 #sg-ov{background:rgba(15,23,42,.85)}
 #sg-tbl tbody tr{content-visibility:auto;contain-intrinsic-size:auto 44px}
 #sg-box{background:#fff;border-radius:12px;max-width:1280px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.3);color:#1a2035}
