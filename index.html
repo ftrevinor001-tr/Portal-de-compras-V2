@@ -3196,6 +3196,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElement
 <style>
 #sg-ov{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:flex-start;justify-content:center;z-index:9998;overflow:auto;padding:20px 10px}
 #sg-ov.on{display:flex}
+/* Mientras está abierto Seguimiento, lo de atrás (Mi Resumen con sus gráficas y las pestañas) no se dibuja: evita que la PC se alente al desplazarse */
+body.sg-abierto .frame-wrap,body.sg-abierto #res-content,body.sg-abierto .res-wrap{visibility:hidden}
+#sg-ov{background:rgba(15,23,42,.85)}
+#sg-tbl tbody tr{content-visibility:auto;contain-intrinsic-size:auto 44px}
 #sg-box{background:#fff;border-radius:12px;max-width:1280px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.3);color:#1a2035}
 #sg-box header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #e2e6ed;flex-wrap:wrap}
 #sg-box h2{font-size:15px;color:#1e3a5f}
@@ -3230,7 +3234,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElement
     <div id="sg-flt">
       <div><label>👤 Comprador</label><select id="sg-comp" onchange="renderSeg()"><option value="">Todos</option></select></div>
       <div><label>📂 Rotación</label><select id="sg-rot" onchange="renderSeg()"><option value="">Todas</option><option value="AS">Alta / Sagrados</option><option value="MEDIA">Media</option><option value="OTRAS">Lenta / otras</option></select></div>
-      <div><label>🔍 Buscar clave / nombre</label><input id="sg-q" type="text" placeholder="Ej: 47868" oninput="renderSeg()" style="width:180px"></div>
+      <div><label>🔍 Buscar clave / nombre</label><input id="sg-q" type="text" placeholder="Ej: 47868" oninput="clearTimeout(window.__sgT);window.__sgT=setTimeout(renderSeg,250)" style="width:180px"></div>
       <div class="sg-kpis" id="sg-kpis"></div>
       <button class="sg-save" style="background:#1c4587;padding:6px 12px;font-size:12px" onclick="segPasarTodas()" title="Copia la fecha de llegada vigente de cada clave como fecha compromiso de su OC al CEDI (la abierta más antigua de los últimos 120 días)">📅 Pasar fechas a Compromiso OCs</button>
       <button class="sg-save" style="background:#1e7a4a;padding:6px 12px;font-size:12px" onclick="segExcel()">⬇ Descargar Excel</button>
@@ -3309,7 +3313,7 @@ async function segDatos(fB){
 }
 
 async function openSeg(){
-  document.getElementById('sg-ov').classList.add('on');
+  document.getElementById('sg-ov').classList.add('on');document.body.classList.add('sg-abierto');
   const st=document.getElementById('sg-st'),body=document.getElementById('sg-body');
   body.innerHTML='<tr><td colspan="9" style="padding:30px;text-align:center;color:#6b7a99">⏳ Leyendo faltantes del cálculo del portal…</td></tr>';
   try{
@@ -3327,7 +3331,7 @@ async function openSeg(){
 }
 function closeSeg(){
   if(document.querySelector('#sg-tbl tr.sg-dirty')&&!confirm('Tienes cambios sin guardar. ¿Cerrar de todos modos?'))return;
-  document.getElementById('sg-ov').classList.remove('on');
+  document.getElementById('sg-ov').classList.remove('on');document.body.classList.remove('sg-abierto');
 }
 function segFiltro(e){SEG.estado=SEG.estado===e?'':e;renderSeg();}
 function segEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
