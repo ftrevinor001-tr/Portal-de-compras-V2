@@ -548,6 +548,7 @@ function abrirComparativo(id){const fr=document.getElementById('fr-10');const l=
 window.abrirComparativo=abrirComparativo;
 function switchTab(i){
   if(i===8&&!esAdmin)i=0;
+  TAB_USO[TAB_ACT]=Date.now();TAB_ACT=i;TAB_USO[i]=Date.now();
   if(SRCS_PLAN[i]){const fr=document.getElementById('fr-'+i);if(!fr.getAttribute('src'))fr.src=SRCS_PLAN[i]+(String(SRCS_PLAN[i]).includes('?')?'&':'?')+'v='+PAG_VER;}
   document.querySelectorAll('.tab').forEach((t,j)=>t.classList.toggle('active',j===i));
   document.querySelectorAll('.frame-wrap').forEach((f,j)=>f.classList.toggle('active',j===i));
@@ -555,6 +556,12 @@ function switchTab(i){
   if(i===0){ cargarResumen(); ajustarBotonesResumen(); }
   if(i===6&&esAdmin){document.getElementById('adm-lock').style.display='none';document.getElementById('adm-open').style.display='block';try{cargarDiasDisponibles();}catch(e){}try{cargarMotivosAdmin();}catch(e){}try{cargarRestriccionesAdmin();}catch(e){}try{cargarHistInfo();}catch(e){}}
 }
+// Libera memoria (dic-2026): las pestañas de solo consulta que llevan más de 10 min sin usarse se descargan y se vuelven a
+// cargar al regresar. No se tocan las que pueden tener trabajo sin guardar (Compromiso OCs, Admin, Propuestas, Comparativos).
+var TAB_USO={},TAB_LIBERA=[1,2,3,4,11],TAB_IDLE_MS=10*60*1000,TAB_ACT=0;
+function liberarPestanas(){const ahora=Date.now();TAB_LIBERA.forEach(i=>{if(i===TAB_ACT)return;const fr=document.getElementById('fr-'+i);if(!fr||!fr.getAttribute('src')||fr.getAttribute('src')==='about:blank')return;
+  if(ahora-(TAB_USO[i]||0)<TAB_IDLE_MS)return;fr.src='about:blank';fr.removeAttribute('src');if(i>=1&&i<=5)loadedTabs[i-1]=false;const l=document.getElementById('ld-'+i);if(l)l.classList.remove('hidden');});}
+setInterval(liberarPestanas,60*1000);
 function hideLd(i){const l=document.getElementById('ld-'+i);if(l)l.classList.add('hidden');}
 window.hideLd=hideLd;
 function tick(){const now=new Date();document.getElementById('clock').textContent=now.toLocaleDateString('es-MX',{weekday:'short',day:'2-digit',month:'short'})+' · '+now.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});}
