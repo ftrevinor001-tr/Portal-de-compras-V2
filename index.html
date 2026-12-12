@@ -535,7 +535,7 @@ const SRCS=[
 const loadedTabs=[false,false,false,false,false];
 function loadTab(i){ // i = 1..5 (iframes)
   const k=i-1;
-  const fr=document.getElementById('fr-'+i);if(i>=1&&i<=5&&!loadedTabs[k]&&fr&&SRCS[k]){loadedTabs[k]=true;fr.src=SRCS[k]+(String(SRCS[k]).includes('?')?'&':'?')+'v='+PAG_VER;}
+  const fr=document.getElementById('fr-'+i);if(i>=1&&i<=5&&!loadedTabs[k]&&fr&&SRCS[k]){loadedTabs[k]=true;fr.src=SRCS[k]+(String(SRCS[k]).includes('?')?'&':'?')+'v='+PAG_VER;TAB_T0[i]=performance.now();}
 }
 // Pestañas del módulo de planeación (se cargan al abrirlas por primera vez)
 const SRCS_PLAN={7:'plan_oc.html',8:'plan_admin.html',9:'plan_propuestas.html',10:'comparativos.html',11:'plan_calendario.html'};
@@ -549,7 +549,7 @@ window.abrirComparativo=abrirComparativo;
 function switchTab(i){
   if(i===8&&!esAdmin)i=0;
   TAB_USO[TAB_ACT]=Date.now();TAB_ACT=i;TAB_USO[i]=Date.now();
-  if(SRCS_PLAN[i]){const fr=document.getElementById('fr-'+i);if(!fr.getAttribute('src'))fr.src=SRCS_PLAN[i]+(String(SRCS_PLAN[i]).includes('?')?'&':'?')+'v='+PAG_VER;}
+  if(SRCS_PLAN[i]){const fr=document.getElementById('fr-'+i);if(!fr.getAttribute('src')){fr.src=SRCS_PLAN[i]+(String(SRCS_PLAN[i]).includes('?')?'&':'?')+'v='+PAG_VER;TAB_T0[i]=performance.now();}}
   document.querySelectorAll('.tab').forEach((t,j)=>t.classList.toggle('active',j===i));
   document.querySelectorAll('.frame-wrap').forEach((f,j)=>f.classList.toggle('active',j===i));
   loadTab(i);
@@ -562,7 +562,29 @@ var TAB_USO={},TAB_LIBERA=[1,2,3,4,11],TAB_IDLE_MS=10*60*1000,TAB_ACT=0;
 function liberarPestanas(){const ahora=Date.now();TAB_LIBERA.forEach(i=>{if(i===TAB_ACT)return;const fr=document.getElementById('fr-'+i);if(!fr||!fr.getAttribute('src')||fr.getAttribute('src')==='about:blank')return;
   if(ahora-(TAB_USO[i]||0)<TAB_IDLE_MS)return;fr.src='about:blank';fr.removeAttribute('src');if(i>=1&&i<=5)loadedTabs[i-1]=false;const l=document.getElementById('ld-'+i);if(l)l.classList.remove('hidden');});}
 setInterval(liberarPestanas,60*1000);
-function hideLd(i){const l=document.getElementById('ld-'+i);if(l)l.classList.add('hidden');}
+function hideLd(i){const l=document.getElementById('ld-'+i);if(l)l.classList.add('hidden');if(TAB_T0[i]&&window.rendLog){rendLog('carga pestaña',performance.now()-TAB_T0[i],{pagina:tabNombre(i)});TAB_T0[i]=0;}}
+// ── Medición de rendimiento en la computadora de cada usuario (dic-2026) ──
+// Guarda en plan_rendimiento cuánto tarda en cargar cada pestaña y los momentos en que la pantalla se traba
+// (tareas largas del navegador ≥ 300 ms en 20 s), con los datos del equipo (núcleos, memoria, tarjeta de video).
+var TAB_T0={};
+function tabNombre(i){const t=[...document.querySelectorAll('.tab')].find(x=>String(x.getAttribute('onclick'))==='switchTab('+i+')'&&x.textContent.trim());return t?t.textContent.trim().slice(0,40):'pestaña '+i;}
+(function(){
+  const SES=Math.random().toString(36).slice(2,8);let cola=[],lt=[];
+  let gpu='';try{const c=document.createElement('canvas').getContext('webgl');const e=c&&c.getExtension('WEBGL_debug_renderer_info');gpu=e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):(c?'webgl':'sin webgl');}catch(e){}
+  const extra=()=>{let modal='';if(document.body.classList.contains('sg-abierto'))modal=' · Seguimiento';else if(document.body.classList.contains('tg-abierto'))modal=' · Telegram';else if(document.body.classList.contains('rg-abierto'))modal=' · Riesgo';return modal;};
+  window.rendLog=(evento,ms,x)=>cola.push(Object.assign({usuario:sessionStorage.getItem('pc_usuario')||null,sesion:SES,pagina:tabNombre(typeof TAB_ACT!=='undefined'?TAB_ACT:0)+extra(),evento,ms:ms==null?null:Math.round(ms),
+    mem_mb:performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null,cpus:navigator.hardwareConcurrency||null,ram_gb:navigator.deviceMemory||null,gpu:String(gpu).slice(0,120),ua:navigator.userAgent.slice(0,160)},x||{}));
+  try{new PerformanceObserver(l=>l.getEntries().forEach(e=>lt.push(e.duration))).observe({type:'longtask'});}catch(e){}
+  setInterval(()=>{
+    if(lt.length){const tot=lt.reduce((a,b)=>a+b,0);if(tot>=300)rendLog('bloqueo',null,{lt_ms:Math.round(tot),lt_max:Math.round(Math.max(...lt)),lt_n:lt.length});lt=[];}
+    if(cola.length&&typeof sb!=='undefined'&&sb&&sessionStorage.getItem('pc_usuario')){const b=cola.splice(0,200);b.forEach(r=>{if(!r.usuario)r.usuario=sessionStorage.getItem('pc_usuario');});sb.from('plan_rendimiento').insert(b).then(()=>{},()=>{});}
+  },20000);
+  window.addEventListener('load',()=>setTimeout(()=>{
+    rendLog('abrir portal',performance.now());
+    [['openSeg','abrir Seguimiento'],['openRiesgo','abrir Riesgo del día'],['openTg','abrir Resumen Telegram']].forEach(([f,et])=>{const o=window[f];if(typeof o!=='function')return;
+      window[f]=async function(){const t=performance.now();try{return await o.apply(this,arguments);}finally{rendLog(et,performance.now()-t);}};});
+  },0));
+})();
 window.hideLd=hideLd;
 function tick(){const now=new Date();document.getElementById('clock').textContent=now.toLocaleDateString('es-MX',{weekday:'short',day:'2-digit',month:'short'})+' · '+now.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});}
 
@@ -617,7 +639,7 @@ async function cargarResumen(){
   if(RES.alarmas&&RES.t&&Date.now()-RES.t<300000){renderResumen();return;}
   // Si ya se está cargando (p. ej. el usuario cambió de pestaña y regresó), no se vuelve a empezar
   if(RES.cargando)return RES.cargando;
-  RES.cargando=cargarResumenReal().finally(()=>{RES.cargando=null;});return RES.cargando;
+  const t0=performance.now();RES.cargando=cargarResumenReal().finally(()=>{RES.cargando=null;if(window.rendLog)rendLog('carga Mi Resumen',performance.now()-t0);});return RES.cargando;
 }
 async function cargarResumenReal(){
   const cont=document.getElementById('res-content');
