@@ -574,9 +574,13 @@ function tabNombre(i){const t=[...document.querySelectorAll('.tab')].find(x=>Str
   const extra=()=>{let modal='';if(document.body.classList.contains('sg-abierto'))modal=' · Seguimiento';else if(document.body.classList.contains('tg-abierto'))modal=' · Telegram';else if(document.body.classList.contains('rg-abierto'))modal=' · Riesgo';return modal;};
   window.rendLog=(evento,ms,x)=>cola.push(Object.assign({usuario:sessionStorage.getItem('pc_usuario')||null,sesion:SES,pagina:tabNombre(typeof TAB_ACT!=='undefined'?TAB_ACT:0)+extra(),evento,ms:ms==null?null:Math.round(ms),
     mem_mb:performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null,cpus:navigator.hardwareConcurrency||null,ram_gb:navigator.deviceMemory||null,gpu:String(gpu).slice(0,120),ua:navigator.userAgent.slice(0,160)},x||{}));
-  try{new PerformanceObserver(l=>l.getEntries().forEach(e=>lt.push(e.duration))).observe({type:'longtask'});}catch(e){}
+  // De qué página interna viene cada traba (containerSrc del iframe; vacío = la página principal)
+  const src=e=>{try{const a=e.attribution&&e.attribution[0];const u=(a&&(a.containerSrc||a.containerName))||'';return u?u.split('/').pop().split('?')[0]:'principal';}catch(x){return '?';}};
+  let ltSrc={};
+  try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{lt.push(e.duration);const k=src(e);ltSrc[k]=(ltSrc[k]||0)+e.duration;})).observe({type:'longtask'});}catch(e){}
   setInterval(()=>{
-    if(lt.length){const tot=lt.reduce((a,b)=>a+b,0);if(tot>=300)rendLog('bloqueo',null,{lt_ms:Math.round(tot),lt_max:Math.round(Math.max(...lt)),lt_n:lt.length});lt=[];}
+    if(lt.length){const tot=lt.reduce((a,b)=>a+b,0);if(tot>=300){const orig=Object.entries(ltSrc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+Math.round(v)).join(', ');
+      rendLog('bloqueo',null,{lt_ms:Math.round(tot),lt_max:Math.round(Math.max(...lt)),lt_n:lt.length,ua:(orig+' | '+navigator.userAgent).slice(0,160)});}lt=[];ltSrc={};}
     if(cola.length&&typeof sb!=='undefined'&&sb&&sessionStorage.getItem('pc_usuario')){const b=cola.splice(0,200);b.forEach(r=>{if(!r.usuario)r.usuario=sessionStorage.getItem('pc_usuario');});sb.from('plan_rendimiento').insert(b).then(()=>{},()=>{});}
   },20000);
   window.addEventListener('load',()=>setTimeout(()=>{
