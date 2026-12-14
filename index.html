@@ -583,8 +583,14 @@ function tabNombre(i){const t=[...document.querySelectorAll('.tab')].find(x=>Str
       rendLog('bloqueo',null,{lt_ms:Math.round(tot),lt_max:Math.round(Math.max(...lt)),lt_n:lt.length,ua:(orig+' | '+navigator.userAgent).slice(0,160)});}lt=[];ltSrc={};}
     if(cola.length&&typeof sb!=='undefined'&&sb&&sessionStorage.getItem('pc_usuario')){const b=cola.splice(0,200);b.forEach(r=>{if(!r.usuario)r.usuario=sessionStorage.getItem('pc_usuario');});sb.from('plan_rendimiento').insert(b).then(()=>{},()=>{});}
   },20000);
+  // Si Chrome descartó la pestaña (Ahorro de memoria) y la restaura, vuelve a abrir TODAS las pantallas internas que estaban
+  // cargadas, al mismo tiempo, y eso traba unos segundos. Se dejan en blanco las que no son la pestaña activa; se cargan al entrar.
+  const limpiarRestauradas=()=>{let n=0;document.querySelectorAll('iframe[id^="fr-"]').forEach(fr=>{const i=Number(fr.id.slice(3));if(i===(typeof TAB_ACT!=='undefined'?TAB_ACT:0))return;
+    let u='';try{u=fr.contentWindow.location.href;}catch(e){u='x';}if(u&&u!=='about:blank'&&!fr.getAttribute('src')){fr.src='about:blank';fr.removeAttribute('src');if(i>=1&&i<=5&&typeof loadedTabs!=='undefined')loadedTabs[i-1]=false;const l=document.getElementById('ld-'+i);if(l)l.classList.remove('hidden');n++;}});
+    if(n)rendLog('restauración de Chrome',null,{lt_n:n});};
+  if(performance.getEntriesByType('navigation')[0]&&['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0].type)||document.wasDiscarded)setTimeout(limpiarRestauradas,0);
   window.addEventListener('load',()=>setTimeout(()=>{
-    rendLog('abrir portal',performance.now());
+    rendLog('abrir portal'+(document.wasDiscarded?' (Chrome la había descartado)':''),performance.now());limpiarRestauradas();
     [['openSeg','abrir Seguimiento'],['openRiesgo','abrir Riesgo del día'],['openTg','abrir Resumen Telegram']].forEach(([f,et])=>{const o=window[f];if(typeof o!=='function')return;
       window[f]=async function(){const t=performance.now();try{return await o.apply(this,arguments);}finally{rendLog(et,performance.now()-t);}};});
   },0));

@@ -428,6 +428,8 @@ const varTxt=r=>{const t=tempDe(r);if(t.t==='SIN DATO')return'—';const c=t.t==
 const misClaves=()=>compSel().size?S.claves.filter(r=>compOk(r.comp)):S.claves;
 function irTab(t){S.tab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+t));
   $('base-row').style.display=(t==='tab'||t==='det')?'':'none';$('bo-row').style.display=(t==='tab'||t==='det'||t==='ped')?'':'none';pintar();}
+// Medición (dic-2026): si una parte de Planeación tarda más de 300 ms se registra en plan_rendimiento (portal principal)
+const medir=(nom,fn)=>function(){const t=performance.now();const r=fn.apply(this,arguments);const fin=()=>{const ms=performance.now()-t;if(ms>300)try{parent.rendLog&&parent.rendLog('Planeación: '+nom+(S&&S.tab?' ('+S.tab+')':''),ms);}catch(e){}};if(r&&r.then)r.then(fin,fin);else fin();return r;};
 function pintar(){
   $('base-desc').textContent='— '+BASES[S.base].d;avisoBO();
   if(S.tab==='tab')pintarTablero();else if(S.tab==='det')pintarDetalle();else if(S.tab==='ped'){pintarPedir();pintarPrecision();}else if(S.tab==='tgt')pintarTarget();else if(S.tab==='otif')pintarOTIF();
@@ -797,6 +799,8 @@ async function pintarOTIF(){
   $('o-body').innerHTML=srt.slice(0,2000).map(l=>'<tr><td>'+l.folio+'</td><td>'+l.clave+'</td><td class="sm">'+esc(l.proveedor)+'</td><td class="sm">'+esc(l.comprador)+'</td><td class="num">'+fmtN(l.pedido)+'</td><td class="num">'+fmtN(l.recibido)+'</td><td>'+fmtF(l.ref)+'</td><td class="sm mut">'+esc((l.base||'').toLowerCase())+'</td><td title="'+(l.fRec?'Recibo '+fmtF(l.fRec)+(l.real?' (entrada real RP01-07)':' (detectada al comparar archivos de OCs)'):'')+'">'+sn(l.on_time)+(l.conHol?'<div class="sm mut" title="Llegó '+l.tarde+' día(s) después de la fecha compromiso, dentro de la holgura de '+l.hol+' días">a tiempo con holgura · +'+l.tarde+' d</div>':l.on_time===false&&l.tarde?'<div class="sm mut">+'+l.tarde+' d (holgura '+l.hol+' d)</div>':'')+'</td><td>'+sn(l.in_full)+'</td></tr>').join('')||'<tr><td colspan="10" class="empty">Sin líneas.</td></tr>';
 }
 function excelOTIF(){descargarXLSX([[(S.otifFilas||[]).map(l=>({'OC':l.folio,'Clave':l.clave,'Proveedor':l.proveedor,'Comprador':l.comprador,'Mes':l.mes,'Pedido':l.pedido,'Recibido':l.recibido,'Fecha compromiso':l.ref,'Base':l.base,'A tiempo':l.on_time==null?'SIN FECHA':l.on_time?(l.conHol?'SÍ (CON HOLGURA)':'SÍ'):'NO','Días tarde':l.tarde||0,'Holgura (días)':l.hol,'Fecha recibo':l.fRec||'','Fuente de la fecha':l.real?'ENTRADA REAL (RP01-07)':'DETECTADA (archivos de OCs)','Completa':l.in_full?'SÍ':'NO'})),'Líneas'],[P.otifResumen(S.otifFilas||[],'proveedor').map(o=>({'Proveedor':o.nombre,'Líneas':o.lineas,'On Time':o.on_time,'In Full':o.in_full,'OTIF':o.otif,'Con compromiso':o.con_compromiso})),'Por proveedor']],'OTIF_'+[...MS.sel('o-mes')].join('_'));}
+
+try{pintar=medir('pintar',pintar);recargar=medir('recargar',recargar);kpisIndicadores=medir('tarjetas OTIF/Target',kpisIndicadores);if(typeof pintarTablero==='function')pintarTablero=medir('tablero',pintarTablero);if(typeof llenarFiltros==='function')llenarFiltros=medir('filtros',llenarFiltros);}catch(e){}
 </script>
 </body>
 </html>
