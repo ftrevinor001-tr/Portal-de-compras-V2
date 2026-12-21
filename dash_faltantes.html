@@ -12,9 +12,11 @@ window.idbPut=function(key,val){return new Promise((res,rej)=>{const r=indexedDB
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261216a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261220a" charset="utf-8"></script>
 <script src="plan_fotos.js?v=20261105a" charset="utf-8"></script>
-<script src="plan_ficha.js?v=20261113u" charset="utf-8"></script>
+<script src="lab_mayoreo.js?v=20261220a" charset="utf-8"></script>
+<script src="red_tiendas.js?v=20261220a" charset="utf-8"></script>
+<script src="plan_ficha.js?v=20261220a" charset="utf-8"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#f5f6fa;color:#1a2035;font-family:'Segoe UI',system-ui,sans-serif;padding:20px}
@@ -2098,6 +2100,7 @@ async function pintarFicha(c){
     const w=Math.max(320,(document.getElementById('cq-tw').clientWidth||900)-40);
     el.style.width=w+'px';
     el.innerHTML=FICHA.html(r,d,{fecha:plan.fecha||G.uf,ventasHasta:plan.ventasHasta,ventasDesde:plan.ventasDesde,ocs:plan.ocs[Number(c)]||plan.ocs[c]||[],conHist:true});
+    if(window.REDT)REDT.detalle(sbc(),el,r);   // venta, número base y existencia por sucursal
     if(r&&r.bp&&r.bp.length){const vp=await P.ventasProductos(sbc(),r.bp);el.insertAdjacentHTML('beforeend',P.produccionHTML(r,k=>plan.byClave.get(String(k)),vp,(plan.fecha||G.uf||'').slice(0,7)));}
   }catch(e){el.innerHTML='<span style="color:#c0392b">No se pudo cargar la ficha: '+escH2(e.message||e)+'</span>';}
 }

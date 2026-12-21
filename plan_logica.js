@@ -191,9 +191,15 @@ P.recepMapa=(detectadas,reales)=>{
 // Corre fn sobre lotes de `tam` elementos, varios lotes a la vez (conc) — mucho más rápido que uno por uno
 P.enLotes=async(items,tam,fn,conc=6)=>{const lotes=[];for(let i=0;i<items.length;i+=tam)lotes.push(items.slice(i,i+tam));
   const res=new Array(lotes.length);let k=0;await Promise.all(Array.from({length:Math.min(conc,lotes.length)},async()=>{while(k<lotes.length){const j=k++;res[j]=await fn(lotes[j]);}}));return [].concat(...res);};
-P.cargarReales=async(sb,folios)=>{const fs=[...new Set((folios||[]).map(Number))];
-  try{return await P.enLotes(fs,150,async lote=>{let out=[];for(let p=0;p<200;p++){const{data,error}=await sb.from('plan_recepciones_real').select('folio_oc,clave,fecha,cantidad,pzas').in('folio_oc',lote).order('folio_oc').order('clave').order('folio_rec').range(p*1000,p*1000+999);
-    if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break;}return out;});}catch(e){return[];}};
+// Folios de entrada que no cuentan (cancelados según el RP01-24). En el ambiente de pruebas los da pruebas_guard.js; en producción, plan_config 'entradas_fuera'.
+P.entradasFuera=async sb=>{try{if(window.PRUEBAS&&window.PRUEBAS.entFuera)return await window.PRUEBAS.entFuera(sb);}catch(e){}
+  // Producción: la Carga del día guarda en plan_config 'entradas_fuera' los folios de entrada cancelados (RP01-24)
+  if(P._entFuera!==undefined)return P._entFuera;
+  try{const{data}=await sb.from('plan_config').select('valor').eq('id','entradas_fuera').maybeSingle();const f=data&&data.valor&&data.valor.folios;P._entFuera=Array.isArray(f)&&f.length?new Set(f.map(Number)):null;}catch(e){P._entFuera=null;}
+  return P._entFuera;};
+P.cargarReales=async(sb,folios)=>{const fs=[...new Set((folios||[]).map(Number))];const fuera=await P.entradasFuera(sb);
+  try{const L=await P.enLotes(fs,150,async lote=>{let out=[];for(let p=0;p<200;p++){const{data,error}=await sb.from('plan_recepciones_real').select('folio_rec,folio_oc,clave,fecha,cantidad,pzas').in('folio_oc',lote).order('folio_oc').order('clave').order('folio_rec').range(p*1000,p*1000+999);
+    if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break;}return out;});return fuera&&fuera.size?L.filter(r=>!fuera.has(Number(r.folio_rec))):L;}catch(e){return[];}};
 // 5b. Costo unitario de compra por clave (para medir la afectación en dinero): TOTAL ÷ CANT REC
 // de los últimos 3 meses con compra de cada clave (CEDI y entregas directas). Unidad = la de venta (CANT REC viene en unidad básica).
 P.costosCompra=wb=>{
@@ -755,14 +761,15 @@ P.ocLineas=wb=>{
 P.R.SANVER_SUC_ES_ED=false;  // "SANVER ALAMO", "SANVER LA FUENTE": entran al CEDI (confirmado por Compras, 14-oct-2026)
 P.SUCURSALES=['AHUATENO','ALAMO','ARISTA','ATLAPEXCO','BODEGA','CENTRO','CHICONTEPEC','COATZINTLA','DEL CARMEN','EL CARMEN','EBANO','LA FUENTE','LA RIVERA','MANTE','MARTINEZ','MERCADO','MORA','NARANJOS','PINTURAS','PUEBLO VIEJO','TAMIAHUA','TAMPICO','TEMPOAL','TIHUATLAN','TUXPAN','VALLES','VALLEZ','ZACATIPAN'];
 // Lugares y frases extra de entrega directa (se configuran en Cálculo diario → Entregas directas; plan_config id 'ed_destinos')
-P.R.ED_LUGARES=[];P.R.ED_FRASES=[];
-P.aplicarCfgED=v=>{const L=x=>(Array.isArray(x)?x:[]).map(P.norm).filter(Boolean);P.R.ED_LUGARES=L(v&&v.lugares);P.R.ED_FRASES=L(v&&v.frases);P.R.ED_REVISAR=v&&Array.isArray(v.revisar)?L(v.revisar):P.R.ED_REVISAR_DEF.slice();};
+P.R.ED_LUGARES=[];P.R.ED_FRASES=[];P.R.ED_NO=[];  // ED_NO: frases que NO son entrega directa (se borran de la observación antes de buscar lugares)
+P.aplicarCfgED=v=>{const L=x=>(Array.isArray(x)?x:[]).map(P.norm).filter(Boolean);P.R.ED_LUGARES=L(v&&v.lugares);P.R.ED_FRASES=L(v&&v.frases);P.R.ED_NO=L(v&&v.no);P.R.ED_REVISAR=v&&Array.isArray(v.revisar)?L(v.revisar):P.R.ED_REVISAR_DEF.slice();};
 // Palabras que vuelven dudosa una OC de entrega directa (la sucursal puede ser solo la razón del descuento, no el destino)
 P.R.ED_REVISAR_DEF=['APERTURA','APOYO','PAGO EN ESPECIE','BONIFICA','BONIFICADO','PROMO','PROMOCION','DESCUENTO','SIN CARGO'];P.R.ED_REVISAR=P.R.ED_REVISAR_DEF.slice();
 P.edRevisar=obs=>{const o=P.norm(obs||'');return P.R.ED_REVISAR.find(w=>new RegExp('(?:^|[^A-Z])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Z])').test(o))||null;};
 const escRx=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 P.destinoED=obs=>{
-  const o=P.norm(obs).replace(/^[^A-Z0-9]+/,'');if(!o)return null;
+  let o=P.norm(obs).replace(/^[^A-Z0-9]+/,'');if(!o)return null;
+  for(const x of (P.R.ED_NO||[]))o=o.replace(new RegExp('(^|[^A-Z])'+escRx(x)+'(?![A-Z])','g'),'$1 ').replace(/\s+/g,' ').trim();if(!o)return null;
   const LUG=[...P.SUCURSALES,...P.R.ED_LUGARES.map(escRx)].sort((a,b)=>b.length-a.length);
   const ALT='(?:CIUDAD |CD\\.? )?('+LUG.join('|')+')(?![A-Z])',SUC='(?:SUC(?:URSAL)?\\.? )?';
   const pre='(?:MAS FERRE(?:TERIAS)?\\.? (?:SANVER )?|MF )?'+(P.R.SANVER_SUC_ES_ED?'(?:SANVER (?!FORTE))?':'');

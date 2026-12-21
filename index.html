@@ -6,7 +6,7 @@
 <title>Portal de Compras</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261216a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261220a" charset="utf-8"></script>
 <script src="plan_fotos.js?v=20261105a" charset="utf-8"></script>
 <script src="resumen_v2.js?v=20261127a" charset="utf-8"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -234,19 +234,19 @@
       </div>
 
       <div id="adm-open" style="display:none">
-        <div class="admin-card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-          <div style="flex:1;min-width:220px"><h2 style="margin-bottom:4px">🧮 Cálculo diario</h2><p class="desc" style="margin:0">Carga de ventas, existencias, OCs y recepciones; recalcula estatus, alarmas y pedidos propuestos.</p></div>
-          <button class="abtn" style="margin-top:0" onclick="switchTab(8)">Abrir Cálculo diario →</button>
+        <div class="admin-card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:2px solid #1e3a8a">
+          <div style="flex:1;min-width:220px"><h2 style="margin-bottom:4px">🧮 Carga de información y Cálculo diario</h2><p class="desc" style="margin:0">Desde el 21-dic-2026 el día se carga con los <b>reportes del sistema</b> (sin armar el Excel maestro): cargas diarias, periódicas y variables en una sola pantalla. Ahí mismo se calculan estatus, alarmas, OTIF y Target, y se actualizan Histórico de Inventarios, Monitor, Estatus Back Orders y Mi Resumen.</p></div>
+          <button class="abtn" style="margin-top:0" onclick="switchTab(8)">Abrir carga de información →</button>
         </div>
-        <div class="admin-card">
-          <h2>📤 Cargar Excel maestro</h2>
+        <details class="admin-card" id="excel-maestro-respaldo"><summary style="cursor:pointer;font-weight:700;color:#1e3a8a">📤 Cargar Excel maestro (forma anterior · solo si hay que regresar a ella)</summary>
+        <div>
           <p class="desc">Sube el archivo <b>Portal_de_compras_Info.xlsx</b>. Una sola carga actualiza los dashboards, las alarmas y el Cálculo diario del portal: Histórico de Inventarios (Hoja1 + Detalle), Monitor de Inventario (Historico de faltantes), Estatus Back Orders (RP01-23 + Productos Incluidos en) e Inventario &amp; OTIF (Asignacion + OTIF PEDIDOS).</p>
           <div class="drop" id="drop" onclick="document.getElementById('fx').click()">📂 Arrastra aquí el Excel o haz clic para seleccionarlo</div>
           <input type="file" id="fx" accept=".xlsx,.xlsm" style="display:none">
           <div class="chkrow"><input type="checkbox" id="chk-bk" checked><label for="chk-bk">Guardar copia del Excel original como respaldo descargable</label></div>
           <div class="chkrow"><input type="checkbox" id="chk-calc" checked><label for="chk-calc">Correr también el <b>Cálculo diario</b> del portal con el mismo archivo (Planeación, alarmas, Target, OTIF, Telegram y Seguimiento)</label></div>
           <div class="prog" id="prog"></div>
-        </div>
+        </div></details>
 
 
         <div class="admin-card" id="card-restr">
@@ -2011,7 +2011,7 @@ async function archivarDetalleViejo(){
     log('      • '+mes+': '+porMes[mes].length+' día(s) archivados ('+Math.round(z.body.size/1024)+' KB) y borrados de la base');
   }
 }
-async function guardarDiasNuevos(rawD){
+async function guardarDiasNuevos(rawD,reemplazar){
   if(!rawD||!rawD.length){log('   (sin filas de Detalle para guardar)');return;}
   // 1. Ver qué días ya están cargados en la base
   const {data:diasEx,error:e1}=await sb.from('dias_cargados').select('fecha');
@@ -2047,7 +2047,8 @@ async function guardarDiasNuevos(rawD){
 
   // 3. Determinar qué días son NUEVOS
   const dias=Object.keys(porDia).sort();
-  const nuevos=dias.filter(d=>!yaCargados.has(d));
+  // reemplazar (Carga del día): el día se vuelve a guardar aunque ya esté, con lo que se acaba de procesar
+  const nuevos=reemplazar?dias:dias.filter(d=>!yaCargados.has(d));
   if(!nuevos.length){log('   ✔️ La base ya tiene todos los días ('+dias.length+'). Nada nuevo que guardar.');return;}
   log('   💾 Guardando '+nuevos.length+' día(s) nuevo(s) en la base…');
 
@@ -2094,39 +2095,51 @@ const drop=document.getElementById('drop');
 drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length)procesarExcel(e.dataTransfer.files[0]);});
 document.getElementById('fx').addEventListener('change',e=>{if(e.target.files.length)procesarExcel(e.target.files[0]);});
 
-async function procesarExcel(file){
+// opts.sintetico: lo llama la Carga del día (Admin → Cálculo diario) con el libro armado de los reportes del sistema (opts.wb).
+// Ese libro no trae Hoja1 ni Historico de faltantes: Hoja1 se reconstruye del Detalle y el Monitor usa el historial guardado
+// hasta el último Excel maestro más los faltantes y riesgos que calculó el portal cada día. El cálculo ya se hizo antes.
+async function procesarExcel(file,opts){
+  opts=opts||{};const SINT=!!opts.sintetico;
   logClear();
   try{
+    let wb;
+    if(opts.wb){wb=opts.wb;log('📖 Carga del día del '+(opts.fecha||'')+' (reportes del sistema, sin Excel maestro)');}
+    else{
     log('📖 Leyendo '+file.name+' ('+Math.round(file.size/1048576)+' MB)…');
     const buf=await file.arrayBuffer();
     log('⚙️ Interpretando libro (puede tardar 1-2 minutos con archivos grandes)…');
     await new Promise(r=>setTimeout(r,50));
-    const wb=XLSX.read(new Uint8Array(buf),{type:'array'});
+    wb=XLSX.read(new Uint8Array(buf),{type:'array'});}
     log('✅ Hojas encontradas: '+wb.SheetNames.join(', '));
 
-    const wsH=wb.Sheets['Hoja1']||wb.Sheets[wb.SheetNames[0]];
+    const wsH=SINT?null:(wb.Sheets['Hoja1']||wb.Sheets[wb.SheetNames[0]]);
     const wsD=wb.Sheets['Detalle'];
-    if(!wsH) throw new Error('No se encontró la hoja Hoja1.');
+    if(!wsH&&!SINT) throw new Error('No se encontró la hoja Hoja1.');
     if(!wsD) throw new Error('No se encontró la hoja Detalle.');
-    log('⚙️ Procesando Hoja1…');
-    const raw=XLSX.utils.sheet_to_json(wsH,{raw:false,defval:''});
-    log('   '+raw.length.toLocaleString()+' filas');
     log('⚙️ Procesando Detalle…');
     const rawD=XLSX.utils.sheet_to_json(wsD,{raw:false,defval:''});
     log('   '+rawD.length.toLocaleString()+' filas');
+    let raw;
+    if(SINT){raw=reconstruirHoja1(rawD);log('   Hoja1 armada con el Detalle del día: '+raw.length.toLocaleString()+' filas');}
+    else{log('⚙️ Procesando Hoja1…');raw=XLSX.utils.sheet_to_json(wsH,{raw:false,defval:''});log('   '+raw.length.toLocaleString()+' filas');}
     // ── GUARDAR el/los día(s) nuevo(s) del Excel en la base ──
     log('💾 Guardando en base de datos…');
-    try{ await guardarDiasNuevos(rawD); }
+    try{ await guardarDiasNuevos(rawD,SINT); }
     catch(e){ log('⚠️ Guardado en base: '+e.message+' (se continúa con el Excel)'); }
     try{ await archivarDetalleViejo(); }
     catch(e){ log('⚠️ Archivo del detalle: '+e.message+' (no se borró nada de ese mes; se reintenta en la próxima carga)'); }
     // ── Primera fecha con existencia por clave (hoja Historico de faltantes): separa NUEVA de SIN MOVIMIENTO ──
     let rawH=null;const wsHist0=wb.Sheets['Historico de faltantes'];
     if(wsHist0){log('⚙️ Leyendo Historico de faltantes…');await new Promise(r=>setTimeout(r,50));rawH=XLSX.utils.sheet_to_json(wsHist0,{raw:false,defval:''});
-      try{await registrarPrimeraExistencia(rawH);}catch(e){log('⚠️ Primera fecha con existencia: '+e.message);}}
+      try{await registrarPrimeraExistencia(rawH);}catch(e){log('⚠️ Primera fecha con existencia: '+e.message);}
+      // se guarda para el Monitor de los días que se carguen sin Excel maestro
+      try{await guardarHistMonitor(rawH);}catch(e){log('⚠️ No se guardó el historial del Monitor: '+e.message);}}
     // ── CÁLCULO DIARIO DEL PORTAL primero: su foto del día es la que alimenta los tableros ──
-    if(document.getElementById('chk-calc').checked)await calculoAutomatico(file);
+    if(SINT)log('🧮 El Cálculo diario ya se hizo en la Carga del día.');
+    else if(document.getElementById('chk-calc').checked)await calculoAutomatico(file);
     else log('ℹ️ Sin Cálculo diario en esta carga: los tableros usan el último día calculado por el portal.');
+    if(SINT){try{await FOTOS.indice(sb,true);}catch(e){}   // el día que se acaba de calcular ya está en el índice de fotos
+      try{rawH=await historialMonitor();}catch(e){rawH=null;log('⚠️ Historial del Monitor: '+e.message);}}
 
     // ── RECONSTRUIR todo el histórico desde la base de datos ──
     let rawUse=raw, rawDUse=rawD;
@@ -2328,7 +2341,7 @@ async function procesarExcel(file){
       log('✅ Inventario & OTIF publicado');
     }else{log('⚠️ Faltan hojas Asignacion / OTIF PEDIDOS: Inventario & OTIF no actualizado.');}
 
-    if(document.getElementById('chk-bk').checked){
+    if(!SINT&&document.getElementById('chk-bk').checked){
       log('💾 Respaldando Excel original ('+Math.round(file.size/1048576)+' MB)…');
       const bk=await sb.storage.from('respaldos').upload('excel/ultimo_respaldo.xlsx',file,{upsert:true,contentType:file.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       if(bk.error) log('⚠️ Respaldo del Excel: '+bk.error.message); else log('✅ Respaldo guardado');
@@ -2336,7 +2349,48 @@ async function procesarExcel(file){
     log('');
     log('🎉 LISTO. Los 4 dashboards y las alarmas ya muestran la nueva información para todo el equipo.');
     log('   (Si tenías el dashboard abierto, presiona "☁️ Actualizar desde servidor" o recarga la página.)');
-  }catch(e){log('❌ ERROR: '+e.message);return;}
+    return true;
+  }catch(e){log('❌ ERROR: '+e.message);return false;}
+}
+// ── Historial del Monitor sin Excel maestro (dic-2026) ──
+// payloads/monitor_hist.json.gz = la hoja Historico de faltantes del último Excel maestro (compacta). Los días posteriores salen
+// de las fotos del cálculo del portal: cada clave en FALTANTE o RIESGO ese día (misma regla que el historial que se llevaba a mano).
+async function guardarHistMonitor(rawH){
+  const fechas=[],fi=new Map(),meta={},filas=[];let ult=null;
+  rawH.forEach(r=>{const f=pD(r['Día/ mes.1']),c=String(r['Clave']||'').trim();if(!f||!c)return;
+    if(!fi.has(f)){fi.set(f,fechas.length);fechas.push(f);}if(!ult||f>ult)ult=f;
+    if(!meta[c])meta[c]=[String(r['Nombre']||'').trim().slice(0,60),String(r['Marca']||'').trim()];
+    const mi=parseFloat(String(r['Meses de inventario']||'').replace(/,/g,''));
+    filas.push([fi.get(f),c,String(r['COMPRADOR']||'').trim().toUpperCase(),String(r['Clasificación']||'').trim(),String(r['Clasificacion']||'').trim().toUpperCase(),String(r['Clasificacion 2']||'').trim().toUpperCase(),isNaN(mi)?null:Math.round(mi*100)/100]);});
+  if(!filas.length)return;
+  const{body,gz}=await gzipBlob(JSON.stringify({ult,fechas,meta,filas,guardado:new Date().toISOString()}));
+  if(!gz)throw new Error('el navegador no comprime');
+  await subirBinario('payloads/monitor_hist.json.gz',body);
+  log('   💾 Historial del Monitor guardado hasta el '+ult+' ('+filas.length.toLocaleString()+' filas).');
+}
+async function leerHistMonitor(){
+  const{data,error}=await sb.storage.from('respaldos').download('payloads/monitor_hist.json.gz');
+  if(error||!data)return null;
+  return JSON.parse(await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+async function historialMonitor(){
+  let h=await leerHistMonitor();
+  if(!h){
+    log('📥 Primera vez sin Excel maestro: guardo el Historico de faltantes del último Excel respaldado (puede tardar 1-2 minutos)…');
+    const{data,error}=await sb.storage.from('respaldos').download('excel/ultimo_respaldo.xlsx');
+    if(error||!data)throw new Error('no hay Excel respaldado del cual sacar el historial');
+    const wbR=XLSX.read(new Uint8Array(await data.arrayBuffer()),{type:'array',sheets:['Historico de faltantes']});
+    const ws=wbR.Sheets['Historico de faltantes'];if(!ws)throw new Error('el último Excel respaldado no trae la hoja Historico de faltantes');
+    await guardarHistMonitor(XLSX.utils.sheet_to_json(ws,{raw:false,defval:''}));
+    h=await leerHistMonitor();if(!h)throw new Error('no se pudo leer el historial guardado');
+  }
+  const rows=h.filas.map(x=>{const m=h.meta[x[1]]||['',''];return{'Día/ mes.1':h.fechas[x[0]],'Clave':x[1],'Nombre':m[0],'Marca':m[1],'COMPRADOR':x[2],'Clasificación':x[3],'Clasificacion':x[4],'Clasificacion 2':x[5],'Meses de inventario':x[6]==null?'':x[6]};});
+  const fx=(await FOTOS.fechas(sb)).filter(f=>f>h.ult);let n=0;
+  if(fx.length){const m=await FOTOS.dias(sb,fx);
+    [...m.keys()].sort().forEach(f=>m.get(f).forEach(r=>{const e=String(r.est||'').toUpperCase();if(e!=='FALTANTE'&&e!=='RIESGO')return;
+      rows.push({'Día/ mes.1':f,'Clave':String(r.c),'Nombre':r.n||'','Marca':r.m||'','COMPRADOR':String(r.comp||'').toUpperCase(),'Clasificación':r.abc||'','Clasificacion':(P.ROT_X[r.rot]||r.rot||'').toUpperCase(),'Clasificacion 2':e,'Meses de inventario':r.mi==null?'':r.mi});n++;}));}
+  log('📈 Monitor: historial hasta el '+h.ult+' + '+fx.length+' día(s) calculados por el portal ('+n.toLocaleString()+' claves-día en faltante o riesgo).');
+  return rows;
 }
 // Guarda/adelanta en plan_primera_existencia el primer día con existencia de cada clave según la hoja Historico de faltantes
 async function registrarPrimeraExistencia(rawH){
