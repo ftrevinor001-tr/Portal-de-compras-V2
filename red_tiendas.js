@@ -51,15 +51,26 @@
       caja.innerHTML=h;
     }catch(e){det.dataset.listo='';caja.innerHTML='<span class="mut">No se pudo leer el detalle de tiendas'+(/lab_red/.test(String(e.message||e))||e.code==='42P01'?' (faltan las tablas de la red: lab_tablas_03.sql)':'')+'.</span>';}
   };
-  // Agrega a la ficha (cuadro .kv) el renglón «Tiendas» con el detalle por sucursal; se lee hasta que se despliega
+  // Agrega a la ficha el desplegable «Tiendas» con el detalle por sucursal, debajo de las gráficas de ventas
+  // (Mayoreo, Mas Ferre y SANVER); si la ficha no tiene gráficas, va en el cuadro .kv. Se lee hasta que se despliega.
   A.detalle=function(sb,el,r){
     try{
-      var kv=el.querySelector('.kv');if(!kv||!r||kv.dataset.tiendas)return;kv.dataset.tiendas='1';
-      var ancla=celda(el,'Mas Ferre')||celda(el,'Propuesta');if(!ancla)return;
-      var p=ancla.parentNode,b=document.createElement('b'),sp=document.createElement('span');b.textContent='Tiendas';
-      sp.innerHTML='<details><summary class="lk" style="cursor:pointer;color:#1d4ed8">Ver venta, número base y existencia por sucursal</summary><div></div></details>';
-      var sig=ancla.nextElementSibling;p.insertBefore(b,sig);p.insertBefore(sp,sig);
-      var det=sp.querySelector('details');det.addEventListener('toggle',function(){if(det.open)A.tiendas(sb,Number(r.c),det);});
+      if(!el||!r||el.dataset.tiendas)return;
+      var ds=[].slice.call(el.querySelectorAll('details')).filter(function(d){var sm=d.querySelector('summary');return sm&&/^\s*(▶|►)?\s*Ventas\b/i.test(sm.textContent);});
+      var det;
+      if(ds.length){
+        var ult=ds[ds.length-1];det=document.createElement('details');det.style.marginTop='6px';
+        det.innerHTML='<summary style="font-size:12px;color:#1d4ed8;cursor:pointer">Inventario de las tiendas Mas Ferre (venta, número base y existencia por sucursal)</summary><div></div>';
+        ult.parentNode.insertBefore(det,ult.nextSibling);
+      }else{
+        var kv=el.querySelector('.kv');if(!kv)return;
+        var ancla=celda(el,'Mas Ferre')||celda(el,'Propuesta');if(!ancla)return;
+        var p=ancla.parentNode,b=document.createElement('b'),sp=document.createElement('span');b.textContent='Tiendas';
+        sp.innerHTML='<details><summary class="lk" style="cursor:pointer;color:#1d4ed8">Ver venta, número base y existencia por sucursal</summary><div></div></details>';
+        var sig=ancla.nextElementSibling;p.insertBefore(b,sig);p.insertBefore(sp,sig);det=sp.querySelector('details');
+      }
+      el.dataset.tiendas='1';
+      det.addEventListener('toggle',function(){if(det.open)A.tiendas(sb,Number(r.c),det);});
     }catch(e){}
   };
 })();
