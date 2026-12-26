@@ -490,6 +490,10 @@ async function otifMes(mes){
   const lt=new Map(S.claves.map(r=>[Number(r.c),r.lt]));
   const d=lineasOTIF(cer,P.recepMapa(rec,reales),comp,lt).filter(l=>l.mes===mes);MESK.ot={mes,d};return d;
 }
+// Si el Tablero se pinta dos veces seguidas (al abrir o al cambiar filtros), las lecturas del mes NO se repiten:
+// la segunda llamada espera a la primera (antes se bajaban dos veces las OCs, recepciones y entradas a la vez).
+const enCurso=(fn)=>{const m=new Map();return function(k){const key=String(k);if(m.has(key))return m.get(key);const p=fn.apply(this,arguments).finally(()=>m.delete(key));m.set(key,p);return p;};};
+otifMes=enCurso(otifMes);alarmasMes=enCurso(alarmasMes);cargarOTIF=enCurso(cargarOTIF);
 async function kpisIndicadores(){
   try{
     const mes=(S.fecha||hoy()).slice(0,7);
