@@ -10,6 +10,7 @@
 <script src="lab_mayoreo.js?v=20261222a" charset="utf-8"></script>
 <script src="red_tiendas.js?v=20261222a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
+<script src="plan_otif.js?v=20261226a" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
 :root{
@@ -207,13 +208,19 @@ tr.det td{background:#f8fafc!important;padding:12px 14px}
 
   <!-- ═════ OTIF ═════ -->
   <section class="pane" id="pane-otif">
-    <div class="row" style="margin-bottom:12px"><div id="of-comp" data-t="Comprador"></div><div id="o-mes" data-t="Mes (cierre o compromiso)"></div><div id="o-prov" data-t="Proveedor"></div><div id="o-marca" data-t="Marca"></div><div id="o-ot" data-t="A tiempo"></div><div id="o-if" data-t="Completa"></div><div id="o-base" data-t="Fecha compromiso"></div><button class="btn" onclick="limpiarF(OF,['o-mes']);pintarOTIF()">Limpiar</button><span class="mut sm" id="o-cnt"></span><button class="btn" style="margin-left:auto" onclick="excelOTIF()">⬇ Excel</button></div>
-    <div class="cards" id="o-cards"></div>
-    <div class="grid2">
-      <div class="card"><h2>OTIF por proveedor</h2><div class="sub">Calificación por línea de pedido (no por OC): OTIF = líneas a tiempo <b>y</b> completas ÷ líneas con fecha compromiso. Las líneas sin terminar de entregar quedan como pendientes y no califican. On Time contra la fecha compromiso (capturada o por defecto = fecha OC + tiempo de entrega), con holgura de 3 días o el 10% del tiempo de entrega (lo que sea mayor).</div><div class="tw" style="max-height:52vh"><table id="o-prov-t"></table></div></div>
-      <div class="card"><h2>OTIF por comprador</h2><div class="sub">Mismas líneas, agrupadas por comprador de la OC.</div><div class="tw" style="max-height:52vh"><table id="o-comp-t"></table></div></div>
+    <div class="row" style="margin-bottom:12px;align-items:center;gap:8px;flex-wrap:wrap">
+      <label class="sm">Año <select id="o2-anio" onchange="pintarOTIF()"></select></label>
+      <label class="sm">Medición <select id="o2-tipo" onchange="pintarOTIF()"><option value="">Mensual y anual</option><option value="MENSUAL">Solo mensuales</option><option value="ANUAL">Solo anuales</option></select></label>
+      <input id="o2-q" type="search" placeholder="Buscar proveedor" style="min-width:220px" oninput="clearTimeout(window._o2q);window._o2q=setTimeout(pintarOTIF,250)">
+      <label class="sm"><input type="checkbox" id="o2-sinlt" onchange="pintarOTIF()"> Solo sin lead time</label>
+      <button class="btn" onclick="excelOTIF()">⬇ Excel</button>
+      <span class="mut sm" id="o2-act"></span>
     </div>
-    <div class="card"><h2>Líneas evaluadas</h2><div class="sub">Clic en el encabezado para ordenar.</div><div class="tw" style="max-height:60vh"><table><thead id="o-head"></thead><tbody id="o-body"></tbody></table></div></div>
+    <div class="cards" id="o-cards"></div>
+    <div class="note" style="margin:8px 0">OTIF por <b>proveedor</b> y por <b>línea</b> (OC + clave), solo SANVER y solo lo que llega al CEDI. <b>Fecha compromiso</b> = fecha de la OC + <b>lead time del proveedor</b> (el tiempo de entrega más común de sus claves; se puede fijar a mano), con la holgura del portal (3 días o el 10% del lead time). <b>Cumple</b> = llegó toda la cantidad a más tardar en esa fecha. Lo que no llegó completo y ya venció cuenta como <b>no cumple</b>; lo que aún no vence queda <b>pendiente</b>. <b>Mensuales</b>: proveedores con OC todos los meses del año (OTIF por mes en que se fincó la OC). <b>Anuales</b>: los demás (un OTIF con todas sus OCs del año). OCs anteriores a oct-2026: cada clave con recibo cuenta como completa (no hay cantidad pedida por clave).</div>
+    <div class="card" id="o2-mens-c"><h2>Proveedores mensuales <span class="mut sm" id="o2-mens-n"></span></h2><div class="sub">OTIF de cada mes (por mes en que se fincó la OC). Clic en el proveedor para ver sus líneas.</div><div class="tw" style="max-height:60vh"><table id="o2-mens"></table></div></div>
+    <div class="card" id="o2-anu-c"><h2>Proveedores anuales <span class="mut sm" id="o2-anu-n"></span></h2><div class="sub">Un solo OTIF con todas las OCs fincadas en el año. Clic en el proveedor para ver sus líneas.</div><div class="tw" style="max-height:60vh"><table id="o2-anu"></table></div></div>
+    <div class="card" id="o2-det-c" style="display:none"><h2 id="o2-det-t"></h2><div class="sub" id="o2-det-s"></div><div class="tw" style="max-height:60vh"><table><thead id="o-head"></thead><tbody id="o-body"></tbody></table></div></div>
   </section>
 </main>
 </div>
@@ -356,7 +363,7 @@ async function abrir(){
   [['d-comprar','comprar'],['d-cambia','cambia'],['d-mf','mf']].forEach(([id,k])=>$(id).onclick=()=>{S.f[k]=!S.f[k];$(id).classList.toggle('on',S.f[k]);S.limite=400;pintarDetalle();});
   $('p-est').onchange=()=>pintarPedir();
   // Filtros de selección múltiple en cascada de cada pestaña
-  [[TBF,()=>pintarTablero()],[PF,()=>pintarPedir()],[PCF,()=>pintarPrecision()],[TF,()=>pintarTarget()],[OF,()=>pintarOTIF()]].forEach(([F,fn])=>F.forEach(([id])=>MS.mount(id,{t:esComp(id)?'Comprador':undefined,todos:FTODOS[id]||'Todos',on:esComp(id)?()=>{compDesde(id);S.limite=400;fn();}:fn})));
+  [[TBF,()=>pintarTablero()],[PF,()=>pintarPedir()],[PCF,()=>pintarPrecision()],[TF,()=>pintarTarget()]].forEach(([F,fn])=>F.forEach(([id])=>MS.mount(id,{t:esComp(id)?'Comprador':undefined,todos:FTODOS[id]||'Todos',on:esComp(id)?()=>{compDesde(id);S.limite=400;fn();}:fn})));
   await recargar();
 }
 async function recargar(){
@@ -406,7 +413,7 @@ const mesL=v=>v?fmtMes(v):'(sin fecha)',mesO=(a,b)=>b.v.localeCompare(a.v);
 const FL={'tb-temp':v=>P.TEMP_L[v]||v,'p-temp':v=>P.TEMP_L[v]||v,'p-estm':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-est':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-mes':mesL,'t-mes':mesL,'t-res':v=>P.T_LBL[v]||(v==='EN PLAZO'?'⏳ En plazo':v),'t-niv':v=>v?({ALTO:'🔴 Alto',MEDIO:'🟠 Medio',BAJO:'🟡 Bajo',FALTANTE:'⚫ Faltante','—':'—'})[v]||v:'(con resultado)','o-mes':mesL,'pc-mot':v=>v?(((S.catMot||[]).find(o=>o.k===v)||{}).l||v):'(sin motivo)','o-base':v=>v?v.charAt(0)+v.slice(1).toLowerCase():'(sin dato)'};
 const FO={'pc-mes':mesO,'t-mes':mesO,'o-mes':mesO,'tb-rot':(a,b)=>DFO['d-rot'](a,b),'p-rot':(a,b)=>DFO['d-rot'](a,b),'t-rot':(a,b)=>DFO['d-rot'](a,b),'p-estm':(a,b)=>DFO['d-est'](a,b),'tb-temp':(a,b)=>DFO['d-temp'](a,b),'p-temp':(a,b)=>DFO['d-temp'](a,b)};
 // Aplica la cascada y regresa las filas que pasan. mesIni = filtro de mes que arranca en el mes más reciente.
-const COMP_IDS=['tb-comp','d-comp','p-comp','pc-comp','tg-comp','of-comp'];
+const COMP_IDS=['tb-comp','d-comp','p-comp','pc-comp','tg-comp'];
 const esComp=id=>COMP_IDS.includes(id);
 // Al cambiar el comprador en una pestaña se cambia el de arriba (y con él, el de todas las pestañas)
 function compDesde(id){const v=[...MS.sel(id)];MS.set('g-comp',v);lsSet('plan_dash_comp',JSON.stringify(v));}
@@ -808,25 +815,80 @@ async function cargarOTIF(){
   const lt=new Map(S.claves.map(r=>[Number(r.c),r.lt]));
   S.otif=lineasOTIF(cer,recs,comp,lt).concat(abi.map(l=>P.otifPendiente({...l,fecha_oc:P.d10(l.fecha_oc)},recs.get(Number(l.folio)+'|'+Number(l.clave)),comp,lt.get(Number(l.clave)))).filter(Boolean));
 }
-async function pintarOTIF(){
-  try{await cargarOTIF();}catch(e){$('o-body').innerHTML='<tr><td class="empty">'+esc(e.message||e)+'</td></tr>';return;}
-  const base=S.otif;
-  const ls=filtrar(base,OF,'o-mes');S.otifFilas=ls;$('o-cnt').textContent=cntTxt(ls.length,conComp(base).length)+' líneas';
-  const mesesSel=[...MS.sel('o-mes')];const mesTxt=mesesSel.length===1?fmtMes(mesesSel[0]):mesesSel.length?mesesSel.length+' meses':'todos los meses';
-  const g=ls.length?P.otifResumen(ls.map(x=>({...x,g:'G'})),'g')[0]:null;
-  $('o-cards').innerHTML=[['var(--st-o)','🚚 OTIF',pctTxt(g&&g.otif),'líneas a tiempo y completas'+(g&&g.con_fecha?' ('+fmtN(g.cumplen)+' de '+fmtN(g.con_fecha)+')':'')],['var(--acc)','⏱ On Time',pctTxt(g&&g.on_time),fmtN(g?g.con_fecha:0)+' líneas con fecha'],['var(--st-x)','📦 In Full',pctTxt(g&&g.in_full),'recibido completo'],['var(--st-n)','📋 Líneas',fmtN(g?g.lineas:0),'cerradas en '+mesTxt],['var(--st-r)','⏳ Pendientes',fmtN(g?g.pendientes:0),'sin terminar de entregar'+(g&&g.vencidas?' · '+fmtN(g.vencidas)+' ya vencidas':'')+' (no califican)'],['var(--st-r)','📅 Con compromiso capturado',pctTxt(g&&g.con_compromiso),'el resto usa la fecha por defecto']]
-    .map(([c,t,n,p])=>'<div class="kc sm" style="--c:'+c+';cursor:default"><div class="t"><i></i>'+t+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>').join('');
-  const tabla=(rows,tit)=>'<thead><tr class="cols"><th>'+tit+'</th><th class="num">Líneas cerradas</th><th class="num" title="Líneas sin terminar de entregar: no califican hasta cerrarse">Pendientes</th><th class="num">On Time</th><th class="num">In Full</th><th style="width:28%">OTIF</th><th class="num">Con compromiso</th></tr></thead><tbody>'+rows.map(o=>'<tr><td class="sm">'+esc(o.nombre)+'</td><td class="num">'+o.lineas+'</td><td class="num">'+(o.pendientes?o.pendientes+(o.vencidas?' <span class="mut sm">('+o.vencidas+' venc.)</span>':''):'—')+'</td><td class="num">'+pctTxt(o.on_time)+'</td><td class="num">'+pctTxt(o.in_full)+'</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="flex:1"><i style="width:'+((o.otif||0)*100)+'%;background:'+(o.otif>=0.9?'var(--st-o)':o.otif>=0.75?'var(--st-r)':'var(--st-f)')+'"></i></div><b style="min-width:48px;text-align:right">'+pctTxt(o.otif)+'</b></div></td><td class="num">'+pctTxt(o.con_compromiso)+'</td></tr>').join('')+'</tbody>';
-  $('o-prov-t').innerHTML=ls.length?tabla(P.otifResumen(ls,'proveedor'),'Proveedor'):'<tbody><tr><td class="empty">Sin líneas cerradas en el mes.</td></tr></tbody>';
-  $('o-comp-t').innerHTML=ls.length?tabla(P.otifResumen(ls,'comprador'),'Comprador'):'<tbody><tr><td class="empty">—</td></tr></tbody>';
-  const OC=[['folio','OC'],['clave','Clave'],['proveedor','Proveedor'],['comprador','Comprador'],['pedido','Pedido'],['recibido','Recibido'],['ref','Fecha compromiso'],['base','Base'],['on_time','A tiempo'],['in_full','Completa']];
-  $('o-head').innerHTML='<tr class="cols">'+OC.map(([k,t])=>'<th data-k="'+k+'" class="'+(['pedido','recibido'].includes(k)?'num':'')+'">'+t+(S.osort.k===k?(S.osort.d>0?' ▲':' ▼'):'')+'</th>').join('')+'</tr>';
-  $('o-head').querySelectorAll('th').forEach(h=>h.onclick=()=>{const k=h.dataset.k;if(S.osort.k===k)S.osort.d*=-1;else S.osort={k,d:1};pintarOTIF();});
-  const{k,d}=S.osort;const srt=ls.slice().sort((a,b)=>{const x=a[k],y=b[k];if(x==null)return 1;if(y==null)return -1;return(typeof x==='string'?x.localeCompare(y):x-y)*d;});
-  const sn=(v,l)=>l&&l.pendiente?'<span class="pill p-n" title="Aún no termina de entregar: no califica">pendiente</span>'+(l.vencida?'<div class="sm mut">vencida +'+l.tarde+' d</div>':''):v==null?'<span class="pill p-n">sin fecha</span>':v?'<span class="pill p-ok">sí</span>':'<span class="pill p-bad">no</span>';
-  $('o-body').innerHTML=srt.slice(0,800).map(l=>'<tr><td>'+l.folio+'</td><td>'+l.clave+'</td><td class="sm">'+esc(l.proveedor)+'</td><td class="sm">'+esc(l.comprador)+'</td><td class="num">'+fmtN(l.pedido)+'</td><td class="num">'+fmtN(l.recibido)+'</td><td>'+fmtF(l.ref)+'</td><td class="sm mut">'+esc((l.base||'').toLowerCase())+'</td><td title="'+(l.fRec?'Recibo '+fmtF(l.fRec)+(l.real?' (entrada real RP01-07)':' (detectada al comparar archivos de OCs)'):'')+'">'+sn(l.on_time,l)+(l.conHol?'<div class="sm mut" title="Llegó '+l.tarde+' día(s) después de la fecha compromiso, dentro de la holgura de '+l.hol+' días">a tiempo con holgura · +'+l.tarde+' d</div>':l.on_time===false&&l.tarde?'<div class="sm mut">+'+l.tarde+' d (holgura '+l.hol+' d)</div>':'')+'</td><td>'+sn(l.in_full,l)+'</td></tr>').join('')||'<tr><td colspan="10" class="empty">Sin líneas.</td></tr>';
+// ══════════ OTIF por proveedor (dic-2026): plan_otif.js ══════════
+async function cargarOTIF2(){
+  if(S.ot2)return S.ot2;
+  const [base,lin,man]=await Promise.all([OTIF.cargar(sb),
+    todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cancelada,entrega_directa').order('folio').order('clave')),
+    sb.from('plan_proveedores').select('proveedor,lead_time_dias')]);
+  if(!base)throw new Error('Todavía no está cargada la base del OTIF: sube en Admin → Cálculo diario el RP01-23 (Órdenes de Compra) y el RP01-24 (Historial de Recibo detallado) del año.');
+  S.ot2={base,lin:lin.map(l=>({...l,fecha_oc:P.d10(l.fecha_oc)})),man:(man.data||[]),ltClave:new Map(S.claves.map(r=>[Number(r.c),r.lt])),res:{}};
+  return S.ot2;
 }
-function excelOTIF(){descargarXLSX([[(S.otifFilas||[]).map(l=>({'OC':l.folio,'Clave':l.clave,'Proveedor':l.proveedor,'Comprador':l.comprador,'Mes':l.mes,'Pedido':l.pedido,'Recibido':l.recibido,'Fecha compromiso':l.ref,'Base':l.base,'Estado':l.estado||'','A tiempo':l.pendiente?'PENDIENTE':l.on_time==null?'SIN FECHA':l.on_time?(l.conHol?'SÍ (CON HOLGURA)':'SÍ'):'NO','Días tarde':l.tarde||0,'Holgura (días)':l.hol,'Fecha recibo':l.fRec||'','Fuente de la fecha':l.real?'ENTRADA REAL (RP01-07)':'DETECTADA (archivos de OCs)','Completa':l.pendiente?'PENDIENTE':l.in_full?'SÍ':'NO'})),'Líneas'],[P.otifResumen(S.otifFilas||[],'proveedor').map(o=>({'Proveedor':o.nombre,'Líneas cerradas':o.lineas,'Pendientes':o.pendientes,'A tiempo y completas':o.cumplen,'On Time':o.on_time,'In Full':o.in_full,'OTIF':o.otif,'Con compromiso':o.con_compromiso})),'Por proveedor']],'OTIF_'+[...MS.sel('o-mes')].join('_'));}
+const o2pct=v=>v==null?'—':Math.round(v*1000)/10+'%';
+const o2col=v=>v==null?'':v>=0.95?'background:#dcfce7':v>=0.85?'background:#fef9c3':'background:#fee2e2';
+async function pintarOTIF(){
+  let D;try{D=await cargarOTIF2();}catch(e){$('o-cards').innerHTML='<div class="note">'+esc(e.message||e)+'</div>';$('o2-mens').innerHTML=$('o2-anu').innerHTML='';return;}
+  const anios=[...new Set(Object.values(D.base.ocs).map(o=>String(o[0]).slice(0,4)))].filter(a=>a>='2026').sort().reverse();
+  const sel=$('o2-anio');if(!sel.options.length){sel.innerHTML=anios.map(a=>'<option>'+a+'</option>').join('')||'<option>'+new Date().getFullYear()+'</option>';}
+  const anio=sel.value;
+  const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man}));S.ot2r=R;
+  $('o2-act').textContent=D.base.actualizado?'Base al '+new Date(D.base.actualizado).toLocaleDateString('es-MX'):'';
+  const q=P.norm($('o2-q').value),tipo=$('o2-tipo').value,sinlt=$('o2-sinlt').checked;
+  const provs=R.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
+  // tarjetas
+  const sum=f=>{const o={cal:0,ok:0,no:0,pend:0};R.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;});return o;};
+  const G=sum(()=>true),M=sum(p=>p.tipo==='MENSUAL'),A=sum(p=>p.tipo==='ANUAL'),sinL=R.provs.filter(p=>!p.lead);
+  const kc=(c,t,n,p)=>'<div class="kc sm" style="--c:'+c+';cursor:default"><div class="t"><i></i>'+t+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
+  $('o-cards').innerHTML=kc('var(--st-x)','🚚 OTIF general '+anio,o2pct(G.cal?G.ok/G.cal:null),fmtN(G.ok)+' de '+fmtN(G.cal)+' líneas cumplen')
+    +kc('var(--st-o)','📅 Mensuales',o2pct(M.cal?M.ok/M.cal:null),R.provs.filter(p=>p.tipo==='MENSUAL').length+' proveedores')
+    +kc('var(--st-r)','🗓️ Anuales',o2pct(A.cal?A.ok/A.cal:null),R.provs.filter(p=>p.tipo==='ANUAL').length+' proveedores')
+    +kc('var(--st-f)','❌ No cumplen',fmtN(G.no),'líneas tarde, incompletas o que no llegaron')
+    +kc('var(--st-n)','⏳ Pendientes',fmtN(G.pend),'aún no vence su compromiso o sin lead time')
+    +kc('var(--st-f)','⚠️ Sin lead time',sinL.length,'proveedores: captura su lead time');
+  const ltCelda=p=>'<input type="number" min="1" step="1" value="'+(p.lead||'')+'" placeholder="?" title="'+(p.lead_origen==='manual'?'Lead time fijado a mano':p.lead?'Tiempo de entrega más común de sus claves':'Sin lead time: escríbelo en días')+'" style="width:58px;'+(p.lead_origen==='manual'?'font-weight:700':'')+(p.lead?'':'border-color:#dc2626')+'" onchange="guardarLead(\''+encodeURIComponent(p.proveedor)+'\',this.value)">';
+  const provLk=p=>'<a class="lk" onclick="verLineasOTIF(\''+encodeURIComponent(p.proveedor)+'\')">'+esc(p.proveedor)+'</a>';
+  const mesesN=Array.from({length:R.mesHoy},(_,i)=>i+1),MN=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const mens=provs.filter(p=>p.tipo==='MENSUAL'),anu=provs.filter(p=>p.tipo==='ANUAL');
+  $('o2-mens-n').textContent='· '+mens.length;$('o2-anu-n').textContent='· '+anu.length;
+  $('o2-mens-c').style.display=tipo==='ANUAL'?'none':'';$('o2-anu-c').style.display=tipo==='MENSUAL'?'none':'';
+  $('o2-mens').innerHTML='<thead><tr><th>Proveedor</th><th class="num">Lead time (días)</th>'+mesesN.map(m=>'<th class="num">'+MN[m-1]+'</th>').join('')+'<th class="num">Año</th><th class="num">Líneas</th><th class="num">Pend.</th></tr></thead><tbody>'
+    +(mens.map(p=>'<tr><td>'+provLk(p)+'</td><td class="num">'+ltCelda(p)+'</td>'+mesesN.map(m=>{const o=p.mes[anio+'-'+String(m).padStart(2,'0')];const v=o&&o.cal?o.ok/o.cal:null;
+        return'<td class="num" style="'+o2col(v)+'" title="'+(o?fmtN(o.ok)+' de '+fmtN(o.cal)+' líneas · '+fmtN(o.pend)+' pendientes':'sin OC')+'">'+o2pct(v)+'</td>';}).join('')
+      +'<td class="num" style="font-weight:700;'+o2col(p.otif)+'">'+o2pct(p.otif)+'</td><td class="num">'+fmtN(p.tot.cal)+'</td><td class="num">'+fmtN(p.tot.pend)+'</td></tr>').join('')||'<tr><td class="empty" colspan="20">Sin proveedores con OC todos los meses con este filtro.</td></tr>')+'</tbody>';
+  $('o2-anu').innerHTML='<thead><tr><th>Proveedor</th><th class="num">Lead time (días)</th><th class="num">Meses con OC</th><th class="num">OCs</th><th class="num">Líneas calificadas</th><th class="num">Cumplen</th><th class="num">No cumplen</th><th class="num">Pendientes</th><th class="num">On Time</th><th class="num">In Full</th><th class="num">OTIF '+anio+'</th></tr></thead><tbody>'
+    +(anu.slice(0,S.o2lim||300).map(p=>'<tr><td>'+provLk(p)+'</td><td class="num">'+ltCelda(p)+'</td><td class="num">'+p.meses_con_oc+'</td><td class="num">'+fmtN(p.ocs)+'</td><td class="num">'+fmtN(p.tot.cal)+'</td><td class="num">'+fmtN(p.tot.ok)+'</td><td class="num">'+fmtN(p.tot.no)+'</td><td class="num">'+fmtN(p.tot.pend)+'</td>'
+      +'<td class="num">'+o2pct(p.on_time)+'</td><td class="num">'+o2pct(p.in_full)+'</td><td class="num" style="font-weight:700;'+o2col(p.otif)+'">'+o2pct(p.otif)+'</td></tr>').join('')||'<tr><td class="empty" colspan="11">Sin proveedores con este filtro.</td></tr>')
+    +(anu.length>(S.o2lim||300)?'<tr><td colspan="11"><button class="btn" onclick="S.o2lim=(S.o2lim||300)+300;pintarOTIF()">Mostrar 300 más ('+fmtN(S.o2lim||300)+' de '+fmtN(anu.length)+')</button></td></tr>':'')+'</tbody>';
+  if(S.o2prov)verLineasOTIF(encodeURIComponent(S.o2prov),true);
+}
+function verLineasOTIF(pe,quedar){
+  const prov=decodeURIComponent(pe);S.o2prov=prov;const R=S.ot2r;if(!R)return;
+  const ls=R.lineas.filter(x=>x.proveedor===prov).sort((a,b)=>(a.ok-b.ok)||(a.fecha_oc<b.fecha_oc?1:-1));
+  $('o2-det-c').style.display='';$('o2-det-t').innerHTML='Líneas de '+esc(prov)+' <a class="lk sm" onclick="S.o2prov=null;$(\'o2-det-c\').style.display=\'none\'">cerrar</a>';
+  const p=R.provs.find(x=>x.proveedor===prov)||{};$('o2-det-s').textContent=(p.tipo||'')+' · lead time '+(p.lead?p.lead+' días':'sin dato')+' · '+fmtN(ls.length)+' líneas';
+  const pill={'A TIEMPO Y COMPLETA':'p-ok','COMPLETA TARDE':'p-bad','PENDIENTE':'p-n','SIN LEAD TIME':'p-warn'};
+  $('o-head').innerHTML='<tr><th>OC</th><th>Fecha OC</th><th>Clave</th><th class="num">Pedido</th><th class="num">Recibido</th><th>Compromiso</th><th>Completa el</th><th>Último recibo</th><th>Resultado</th><th>Fuente</th></tr>';
+  $('o-body').innerHTML=ls.slice(0,1000).map(x=>'<tr><td>'+x.folio+'</td><td>'+fmtF(x.fecha_oc)+'</td><td>'+(x.clave==null?'<span class="mut">(sin recibo)</span>':x.clave)+'</td><td class="num">'+(x.pedido==null?'—':fmtN(x.pedido))+'</td><td class="num">'+fmtN(x.recibido)+'</td><td>'+(x.ref?fmtF(x.ref):'—')+'</td><td>'+(x.f_completa?fmtF(x.f_completa):'—')+'</td><td>'+(x.ult_recibo?fmtF(x.ult_recibo):'—')+'</td><td><span class="pill '+(pill[x.estado]||'p-bad')+'">'+esc(x.estado)+'</span></td><td class="sm mut">'+esc(x.fuente)+'</td></tr>').join('')
+    +(ls.length>1000?'<tr><td colspan="10" class="mut">Se muestran 1,000 de '+fmtN(ls.length)+'; el Excel trae todas.</td></tr>':'');
+  if(!quedar)$('o2-det-c').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function guardarLead(pe,v){
+  const prov=decodeURIComponent(pe),d=Number(v);
+  if(!confirm(d>0?'¿Fijar el lead time de '+prov+' en '+d+' días? Se usa para la fecha compromiso de todas sus OCs.':'¿Quitar el lead time fijado a mano de '+prov+'? Se usará el tiempo de entrega más común de sus claves.')){pintarOTIF();return;}
+  const{error}=await sb.from('plan_proveedores').upsert({proveedor:prov,lead_time_dias:d>0?d:null,actualizado_en:new Date().toISOString()},{onConflict:'proveedor'});
+  if(error){alert('No se guardó: '+error.message);return;}
+  const m=S.ot2.man.filter(x=>x.proveedor!==prov);if(d>0)m.push({proveedor:prov,lead_time_dias:d});S.ot2.man=m;S.ot2.res={};pintarOTIF();
+}
+function excelOTIF(){
+  const R=S.ot2r;if(!R){alert('Abre primero la pestaña OTIF.');return;}const MN=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'],r1=v=>v==null?'':Math.round(v*1000)/10;
+  const mens=R.provs.filter(p=>p.tipo==='MENSUAL').map(p=>{const o={'Proveedor':p.proveedor,'Lead time (días)':p.lead||'','Origen lead time':p.lead_origen};
+    for(let m=1;m<=R.mesHoy;m++){const x=p.mes[R.anio+'-'+String(m).padStart(2,'0')];o['OTIF '+MN[m-1]+' %']=x&&x.cal?r1(x.ok/x.cal):'';o['Líneas '+MN[m-1]]=x?x.cal:0;}
+    o['OTIF año %']=r1(p.otif);o['Líneas calificadas']=p.tot.cal;o['Pendientes']=p.tot.pend;return o;});
+  const anu=R.provs.filter(p=>p.tipo==='ANUAL').map(p=>({'Proveedor':p.proveedor,'Lead time (días)':p.lead||'','Origen lead time':p.lead_origen,'Meses con OC':p.meses_con_oc,'OCs':p.ocs,'Líneas calificadas':p.tot.cal,'Cumplen':p.tot.ok,'No cumplen':p.tot.no,'Pendientes':p.tot.pend,'On Time %':r1(p.on_time),'In Full %':r1(p.in_full),'OTIF %':r1(p.otif)}));
+  const det=R.lineas.map(x=>({'Proveedor':x.proveedor,'Medición':x.tipo,'OC':x.folio,'Fecha OC':x.fecha_oc,'Mes':x.mes,'Clave':x.clave==null?'':x.clave,'Comprador':x.comprador,'Pedido':x.pedido==null?'':x.pedido,'Recibido':x.recibido,'Lead time (días)':x.lead||'','Fecha compromiso':x.ref||'','Holgura (días)':x.hol,'Completa el':x.f_completa||'','Último recibo':x.ult_recibo||'','Resultado':x.estado,'A tiempo':x.on_time==null?'':x.on_time?'SÍ':'NO','Completa':x.in_full==null?'':x.in_full?'SÍ':'NO','Cuenta en el OTIF':x.pendiente?'NO (pendiente)':'SÍ','Fuente':x.fuente,'Back Order OC':x.bo||''}));
+  descargarXLSX([[mens,'Mensuales'],[anu,'Anuales'],[det,'Líneas']],'OTIF_proveedores_'+R.anio);
+}
 
 try{pintar=medir('pintar',pintar);recargar=medir('recargar',recargar);kpisIndicadores=medir('tarjetas OTIF/Target',kpisIndicadores);if(typeof pintarTablero==='function')pintarTablero=medir('tablero',pintarTablero);pintarPrecision=medir('precisión',pintarPrecision);pintarPedir=medir('por pedir',pintarPedir);pintarOTIF=medir('OTIF',pintarOTIF);pintarTarget=medir('Target',pintarTarget);pintarDetalle=medir('detalle',pintarDetalle);if(typeof llenarFiltros==='function')llenarFiltros=medir('filtros',llenarFiltros);}catch(e){}
 </script>

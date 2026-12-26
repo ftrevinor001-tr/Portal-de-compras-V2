@@ -178,6 +178,8 @@
     var log=L('cd');log.clear();var files=[].slice.call(lista||[]);if(!files.length)return;
     for(var i=0;i<files.length;i++){var f=files[i];log.msg('📖 '+f.name+' ('+(f.size/1048576).toFixed(1)+' MB)…');await pausa();
       try{var hs=await hojas(f),n=0;
+        // OTIF por proveedor (plan_otif.js): el RP01-23 y el RP01-24 también alimentan su base (todo el año; cualquier formato del sistema)
+        var otifOk=false;try{if(window.OTIF)otifOk=await OTIF.actualizar(sb,hs.map(function(x){return x.aoa;}),log);}catch(e){log.msg('   ⚠️ OTIF por proveedor: no se actualizó ('+(e.message||e)+').','w');}
         for(var j=0;j<hs.length;j++){var r=C.reconocer(hs[j].aoa);if(!r)continue;n++;
           var d=C.leer[r.id](hs[j].aoa,r.h),t=C.tipo(r.id);
           if(r.id==='rp0224'||r.id==='mfacum'){var fc=C.fechaConsulta(hs[j].aoa,r.h.fila),emp;
@@ -201,6 +203,7 @@
           if(bp&&bp.length){n++;CD.D.baseProd=bp;var rb=await sb.from('lab_carga_archivo').upsert({tipo:'base_prod',nombre:f.name,filas:bp.length,datos:bp,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
             if(!rb.error)CD.guard.base_prod={filas:bp.length,cargado_en:new Date().toISOString()};
             log.msg('   ✓ Base producción: '+F(new Set(bp.map(function(x){return x[0];})).size)+' productos'+(rb.error?' (no se guardó para los siguientes días: '+rb.error.message+')':' · guardada: se usa hasta que subas otra'));}}
+        if(!n&&otifOk)continue;
         if(!n){var vdia=C.leerVentaDiaria(hs);if(vdia){n++;await cargarVentaDiaria(vdia,f.name,log);continue;}}
         if(!n&&f.size>25*1048576&&/RP\s*0?1.?0?7|COMPRAS.?POR.?ID/i.test(f.name)){
           log.msg('   ⚠️ El archivo es muy grande para que el navegador lo lea completo ('+(f.size/1048576).toFixed(0)+' MB comprimido; adentro trae cientos de MB). Usa el archivo reducido (solo las columnas FOLIO, FECHA REC, FOLIO OC, CLAVE, UNIDAD, PZAS X UNIDAD, COMPRADOR y CANT REC) o guárdalo como CSV con esas columnas, y arrástralo otra vez. No se guardó nada.','w');continue;}
