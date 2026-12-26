@@ -238,46 +238,43 @@
           <div style="flex:1;min-width:220px"><h2 style="margin-bottom:4px">🧮 Carga de información y Cálculo diario</h2><p class="desc" style="margin:0">Desde el 21-dic-2026 el día se carga con los <b>reportes del sistema</b> (sin armar el Excel maestro): cargas diarias, periódicas y variables en una sola pantalla. Ahí mismo se calculan estatus, alarmas, OTIF y Target, y se actualizan Histórico de Inventarios, Monitor, Estatus Back Orders y Mi Resumen.</p></div>
           <button class="abtn" style="margin-top:0" onclick="switchTab(8)">Abrir carga de información →</button>
         </div>
-        <details class="admin-card" id="excel-maestro-respaldo"><summary style="cursor:pointer;font-weight:700;color:#1e3a8a">📤 Cargar Excel maestro (forma anterior · solo si hay que regresar a ella)</summary>
-        <div>
-          <p class="desc">Sube el archivo <b>Portal_de_compras_Info.xlsx</b>. Una sola carga actualiza los dashboards, las alarmas y el Cálculo diario del portal: Histórico de Inventarios (Hoja1 + Detalle), Monitor de Inventario (Historico de faltantes), Estatus Back Orders (RP01-23 + Productos Incluidos en) e Inventario &amp; OTIF (Asignacion + OTIF PEDIDOS).</p>
-          <div class="drop" id="drop" onclick="document.getElementById('fx').click()">📂 Arrastra aquí el Excel o haz clic para seleccionarlo</div>
-          <input type="file" id="fx" accept=".xlsx,.xlsm" style="display:none">
-          <div class="chkrow"><input type="checkbox" id="chk-bk" checked><label for="chk-bk">Guardar copia del Excel original como respaldo descargable</label></div>
-          <div class="chkrow"><input type="checkbox" id="chk-calc" checked><label for="chk-calc">Correr también el <b>Cálculo diario</b> del portal con el mismo archivo (Planeación, alarmas, Target, OTIF, Telegram y Seguimiento)</label></div>
-          <div class="prog" id="prog"></div>
-        </div></details>
 
-
-        <div class="admin-card" id="card-restr">
-          <h2>🚫 Claves restringidas (no cuentan al comprador)</h2>
-          <p class="desc">Marca claves cuyos faltantes <b>no deben contar</b> para el comprador por casos especiales (ventas atípicas, acuerdos con proveedor, desabastos), con autorización de gerencia. La clave <b>sigue apareciendo</b> en las tablas de detalle, pero se descuenta de las tarjetas, la Tabla Resumen y las gráficas. Puedes bloquear y desbloquear cuando se defina su condición.</p>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px">
-            <div style="display:flex;flex-direction:column;gap:4px">
-              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Clave</label>
-              <input type="text" id="restr-clave" placeholder="Ej. 49112" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:120px">
-            </div>
-            <div style="display:flex;flex-direction:column;gap:4px">
-              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Comprador</label>
-              <input type="text" id="restr-comprador" list="restr-comp-list" placeholder="Ej. LEONELA" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:170px">
-              <datalist id="restr-comp-list"></datalist>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:4px">
-              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Motivo</label>
-              <select id="restr-motivo" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px" onchange="toggleMotivoOtro()">
-                <option>Ventas atípicas</option><option>Acuerdo con proveedor</option><option>Desabasto</option><option>Otro</option>
-              </select>
-              <input type="text" id="restr-motivo-otro" placeholder="Especifica el motivo" style="display:none;font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;margin-top:4px">
-            </div>
-            <div style="display:flex;flex-direction:column;gap:4px">
-              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Autorizó (Gerencia)</label>
-              <input type="text" id="restr-autorizo" placeholder="Nombre" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:150px">
-            </div>
-            <button class="abtn" style="margin-top:0" onclick="guardarRestriccion()" id="restr-btn">🚫 Restringir</button>
-            <button class="abtn" style="margin-top:0;background:#adb5bd" onclick="limpiarRestrForm()">✕ Limpiar</button>
+        <div class="admin-card">
+          <h2>📈 Métricas de ingreso</h2>
+          <p class="desc">Ingresos diarios de los compradores (no incluye visitantes) y horas conectados. El tiempo se mide mientras la pestaña del portal permanece abierta.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px">
+            <button class="abtn" style="margin-top:0" onclick="cargarMetricas()">🔄 Actualizar</button>
+            <label style="font-size:12px;color:#64748b">Mes:</label><select id="met-mes" onchange="poblarSemanas();renderMetChart()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
+            <label style="font-size:12px;color:#64748b">Semana:</label><select id="met-sem" onchange="renderMetChart()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
+            <button class="abtn" style="margin-top:0;margin-left:auto;background:#2d6a4f" onclick="descargarMetricas()" title="Detalle de cada ingreso, horas por día y resumen mensual por comprador">⬇ Excel</button>
+            <button class="abtn" style="margin-top:0;background:#c0392b" onclick="reiniciarVisitas()">🗑 Reiniciar conteo de visitas</button>
           </div>
-          <div class="gate-err" id="restr-err"></div>
-          <div id="restr-tabla" style="font-size:13px;color:#495057">Cargando restricciones…</div>
+          <div style="position:relative;height:260px"><canvas id="met-chart"></canvas></div>
+          <div id="mtx"></div>
+        </div>
+
+        <div class="admin-card">
+          <h2>👤 Asignar comprador a OCs pendientes</h2>
+          <p class="desc">Órdenes con Back Order PENDIENTE. La app infiere el comprador del nombre de quien capturó la OC; <b>cualquier asignación puede corregirse aquí</b> y la corrección manual siempre gana. Todo se guarda y se conserva en las cargas futuras.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
+            <button class="abtn" style="margin-top:0" onclick="cargarAsignacion()">🔄 Cargar pendientes</button>
+            <select id="asg-filtro" onchange="renderAsignacion()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px">
+              <option value="sin">Solo sin asignar</option>
+              <option value="capturista">Revisar inferidas por capturista</option>
+              <option value="manual">Solo asignadas a mano</option>
+              <option value="especiales">Compras corporativas / No válidas</option>
+              <option value="todas">Todas las pendientes</option>
+            </select>
+            <input id="asg-buscar" oninput="renderAsignacion()" placeholder="Buscar folio o proveedor…" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px;flex:1;min-width:180px">
+            <span id="asg-info" style="font-size:12px;color:#64748b"></span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
+            <label style="font-size:12px;color:#64748b">Asignación rápida a los visibles:</label>
+            <select id="asg-masivo" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
+            <button class="abtn" style="margin-top:0;background:#4a7c59" onclick="asignarMasivo()">Aplicar a los visibles</button>
+          </div>
+          <div id="asg-tabla" style="max-height:420px;overflow:auto"></div>
+          <div id="asg-msg" style="font-size:12px;color:#4a7c59;margin-top:8px"></div>
         </div>
 
         <div class="admin-card">
@@ -334,45 +331,49 @@
           <div id="bk-log" style="font-size:12px;color:#495057;margin-top:8px;white-space:pre-line"></div>
         </div>
 
-        <div class="admin-card">
-          <h2>👤 Asignar comprador a OCs pendientes</h2>
-          <p class="desc">Órdenes con Back Order PENDIENTE. La app infiere el comprador del nombre de quien capturó la OC; <b>cualquier asignación puede corregirse aquí</b> y la corrección manual siempre gana. Todo se guarda y se conserva en las cargas futuras.</p>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
-            <button class="abtn" style="margin-top:0" onclick="cargarAsignacion()">🔄 Cargar pendientes</button>
-            <select id="asg-filtro" onchange="renderAsignacion()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px">
-              <option value="sin">Solo sin asignar</option>
-              <option value="capturista">Revisar inferidas por capturista</option>
-              <option value="manual">Solo asignadas a mano</option>
-              <option value="especiales">Compras corporativas / No válidas</option>
-              <option value="todas">Todas las pendientes</option>
-            </select>
-            <input id="asg-buscar" oninput="renderAsignacion()" placeholder="Buscar folio o proveedor…" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px;flex:1;min-width:180px">
-            <span id="asg-info" style="font-size:12px;color:#64748b"></span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
-            <label style="font-size:12px;color:#64748b">Asignación rápida a los visibles:</label>
-            <select id="asg-masivo" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
-            <button class="abtn" style="margin-top:0;background:#4a7c59" onclick="asignarMasivo()">Aplicar a los visibles</button>
-          </div>
-          <div id="asg-tabla" style="max-height:420px;overflow:auto"></div>
-          <div id="asg-msg" style="font-size:12px;color:#4a7c59;margin-top:8px"></div>
-        </div>
+        <details class="admin-card" id="excel-maestro-respaldo"><summary style="cursor:pointer;font-weight:700;color:#1e3a8a">📤 Cargar Excel maestro (forma anterior · solo si hay que regresar a ella)</summary>
+        <div>
+          <p class="desc">Sube el archivo <b>Portal_de_compras_Info.xlsx</b>. Una sola carga actualiza los dashboards, las alarmas y el Cálculo diario del portal: Histórico de Inventarios (Hoja1 + Detalle), Monitor de Inventario (Historico de faltantes), Estatus Back Orders (RP01-23 + Productos Incluidos en) e Inventario &amp; OTIF (Asignacion + OTIF PEDIDOS).</p>
+          <div class="drop" id="drop" onclick="document.getElementById('fx').click()">📂 Arrastra aquí el Excel o haz clic para seleccionarlo</div>
+          <input type="file" id="fx" accept=".xlsx,.xlsm" style="display:none">
+          <div class="chkrow"><input type="checkbox" id="chk-bk" checked><label for="chk-bk">Guardar copia del Excel original como respaldo descargable</label></div>
+          <div class="chkrow"><input type="checkbox" id="chk-calc" checked><label for="chk-calc">Correr también el <b>Cálculo diario</b> del portal con el mismo archivo (Planeación, alarmas, Target, OTIF, Telegram y Seguimiento)</label></div>
+          <div class="prog" id="prog"></div>
+        </div></details>
 
-        <div class="admin-card">
-          <h2>📈 Métricas de ingreso</h2>
-          <p class="desc">Ingresos diarios de los compradores (no incluye visitantes) y horas conectados. El tiempo se mide mientras la pestaña del portal permanece abierta.</p>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px">
-            <button class="abtn" style="margin-top:0" onclick="cargarMetricas()">🔄 Actualizar</button>
-            <label style="font-size:12px;color:#64748b">Mes:</label><select id="met-mes" onchange="poblarSemanas();renderMetChart()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
-            <label style="font-size:12px;color:#64748b">Semana:</label><select id="met-sem" onchange="renderMetChart()" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px"></select>
-            <button class="abtn" style="margin-top:0;margin-left:auto;background:#c0392b" onclick="reiniciarVisitas()">🗑 Reiniciar conteo de visitas</button>
+        <details class="admin-card" id="card-restr">
+          <summary style="cursor:pointer;list-style:revert"><h2 style="display:inline;margin:0">🚫 Claves restringidas (no cuentan al comprador)</h2> <span style="font-size:12px;color:#64748b;font-weight:400">(clic para abrir)</span></summary><div style="margin-top:10px"></div>
+          <p class="desc">Marca claves cuyos faltantes <b>no deben contar</b> para el comprador por casos especiales (ventas atípicas, acuerdos con proveedor, desabastos), con autorización de gerencia. La clave <b>sigue apareciendo</b> en las tablas de detalle, pero se descuenta de las tarjetas, la Tabla Resumen y las gráficas. Puedes bloquear y desbloquear cuando se defina su condición.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Clave</label>
+              <input type="text" id="restr-clave" placeholder="Ej. 49112" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:120px">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Comprador</label>
+              <input type="text" id="restr-comprador" list="restr-comp-list" placeholder="Ej. LEONELA" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:170px">
+              <datalist id="restr-comp-list"></datalist>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Motivo</label>
+              <select id="restr-motivo" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px" onchange="toggleMotivoOtro()">
+                <option>Ventas atípicas</option><option>Acuerdo con proveedor</option><option>Desabasto</option><option>Otro</option>
+              </select>
+              <input type="text" id="restr-motivo-otro" placeholder="Especifica el motivo" style="display:none;font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;margin-top:4px">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;font-weight:700;color:#6b7a99;text-transform:uppercase">Autorizó (Gerencia)</label>
+              <input type="text" id="restr-autorizo" placeholder="Nombre" style="font-size:13px;padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;min-width:150px">
+            </div>
+            <button class="abtn" style="margin-top:0" onclick="guardarRestriccion()" id="restr-btn">🚫 Restringir</button>
+            <button class="abtn" style="margin-top:0;background:#adb5bd" onclick="limpiarRestrForm()">✕ Limpiar</button>
           </div>
-          <div style="position:relative;height:260px"><canvas id="met-chart"></canvas></div>
-          <div id="mtx"></div>
-        </div>
+          <div class="gate-err" id="restr-err"></div>
+          <div id="restr-tabla" style="font-size:13px;color:#495057">Cargando restricciones…</div>
+        </details>
 
-        <div class="admin-card" id="card-motivos">
-          <h2>🏷️ Motivos de precisión (Pedidos propuestos)</h2>
+        <details class="admin-card" id="card-motivos">
+          <summary style="cursor:pointer;list-style:revert"><h2 style="display:inline;margin:0">🏷️ Motivos de precisión (Pedidos propuestos)</h2> <span style="font-size:12px;color:#64748b;font-weight:400">(clic para abrir)</span></summary><div style="margin-top:10px"></div>
           <p class="desc">Administra los motivos que aparecen en el desplegable de la pestaña <b>Indicadores → Pedidos propuestos</b> y a qué <b>área/responsable</b> se asigna cada uno. Los cambios se guardan en la base y se aplican al recargar el dashboard OTIF.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px">
             <div style="display:flex;flex-direction:column;gap:4px">
@@ -389,7 +390,7 @@
           </div>
           <div class="gate-err" id="mot-err"></div>
           <div id="mot-tabla" style="font-size:13px;color:#495057">Cargando motivos…</div>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -2599,11 +2600,33 @@ async function asignarMasivo(){
     if(error){msg.style.color='#c0392b';msg.textContent='Error: '+error.message;return;}
   }
   filas.forEach(f2=>{ASG.mapa[f2.folio]={comp:comp,origen:'manual'};});
-  msg.style.color='#4a7c59';msg.textContent='✓ '+filas.length+' órdenes asignadas a '+comp+'. Se aplicarán en la próxima carga del Excel.';
+  msg.style.color='#4a7c59';msg.textContent='✓ '+filas.length+' órdenes asignadas a '+comp+'. Ya se ven en Estatus Back Orders; las alarmas se actualizan en la próxima carga del día.';
   renderAsignacion();
 }
 
 // ── Métricas ──
+// Excel de métricas de ingreso: detalle de cada ingreso, horas por día y resumen mensual por comprador (sin visitantes)
+function descargarMetricas(){
+  if(!MET.rows||!MET.rows.length){alert('Primero da clic en «Actualizar» para leer los ingresos.');return;}
+  const tz='America/Mexico_City',dia=iso=>new Date(iso).toLocaleDateString('en-CA',{timeZone:tz}),
+    hora=iso=>iso?new Date(iso).toLocaleTimeString('es-MX',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false}):'',
+    hoy=dia(new Date().toISOString()),r2=x=>Math.round(x*100)/100,MES_N=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const rows=MET.rows.filter(r=>!String(r.usuario||'').toUpperCase().startsWith('VISITANTE')).slice().sort((a,b)=>a.creado_en.localeCompare(b.creado_en));
+  const det=rows.map(r=>({'Comprador':r.usuario,'Fecha':dia(r.creado_en),'Entrada':hora(r.creado_en),'Última actividad':hora(r.ultimo_latido),'Horas conectado':r2(durH(r))}));
+  const UD={};rows.forEach(r=>{const k=r.usuario+'|'+dia(r.creado_en);const o=UD[k]||(UD[k]={'Comprador':r.usuario,'Fecha':dia(r.creado_en),'Ingresos':0,'Horas conectado':0,_pri:r.creado_en});o.Ingresos++;o['Horas conectado']+=durH(r);});
+  const porDia=Object.values(UD).map(o=>({'Comprador':o.Comprador,'Fecha':o.Fecha,'Primer ingreso':hora(o._pri),'Ingresos':o.Ingresos,'Horas conectado':r2(o['Horas conectado'])})).sort((a,b)=>a.Comprador.localeCompare(b.Comprador)||a.Fecha.localeCompare(b.Fecha));
+  // días hábiles (lunes a sábado) de cada mes; el mes en curso, hasta hoy
+  const habiles=m=>{const[y,mm]=m.split('-').map(Number);let n=0;for(let d=1;d<=31;d++){const f=new Date(Date.UTC(y,mm-1,d));if(f.getUTCMonth()!==mm-1)break;const s=f.toISOString().slice(0,10);if(s>hoy)break;if(f.getUTCDay()!==0)n++;}return n;};
+  const UM={};porDia.forEach(o=>{const m=o.Fecha.slice(0,7),k=o.Comprador+'|'+m;const x=UM[k]||(UM[k]={c:o.Comprador,m,dias:0,ing:0,h:0});x.dias++;x.ing+=o.Ingresos;x.h+=o['Horas conectado'];});
+  const res=Object.values(UM).sort((a,b)=>a.m.localeCompare(b.m)||b.h-a.h).map(x=>{const hb=habiles(x.m),pct=hb?x.dias/hb:0;
+    return{'Mes':MES_N[+x.m.slice(5)-1]+' '+x.m.slice(0,4),'Comprador':x.c,'Días con ingreso':x.dias,'Días hábiles (lun-sáb)':hb,'% de días con ingreso':r2(pct*100),
+      'Ingresos':x.ing,'Horas conectado':r2(x.h),'Horas promedio por día con ingreso':r2(x.h/x.dias),'Nivel de ingreso':pct>=0.8?'Alto':pct>=0.5?'Medio':'Bajo'};});
+  const wb=XLSX.utils.book_new(),hoja=(d,n,w)=>{const ws=XLSX.utils.json_to_sheet(d.length?d:[{'Sin datos':''}]);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n);};
+  hoja(res,'Resumen por mes',[16,26,16,20,20,10,16,30,16]);hoja(porDia,'Por día',[26,12,14,10,16]);hoja(det,'Detalle de ingresos',[26,12,10,16,16]);
+  const nota=[{'Notas':'Fuente: ingresos de los últimos 120 días (sin visitantes). Horas = desde que se abre el portal hasta su última actividad; mínimo 2 minutos y tope de 12 horas por sesión.'},{'Notas':'Nivel de ingreso del mes: Alto = entró 80% o más de los días hábiles (lunes a sábado); Medio = 50% a 79%; Bajo = menos de 50%. El mes en curso cuenta los días hábiles hasta hoy.'}];
+  hoja(nota,'Notas',[140]);
+  XLSX.writeFile(wb,'Metricas_ingreso_'+hoy+'.xlsx');
+}
 let MET={rows:null,chart:null,tabla:null,orden:null,dir:-1};
 const PALETA=['#1c4587','#c0582a','#4a7c59','#7b5aa6','#b8860b','#2a7d8c','#c0392b','#5b8dbf','#8a6d3b','#5e8c61','#a05195','#665191'];
 async function cargarMetricas(){
