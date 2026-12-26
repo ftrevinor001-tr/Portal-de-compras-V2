@@ -414,7 +414,10 @@ function sincComp(F){F.forEach(([id])=>{if(esComp(id))MS.set(id,[...compSel()]);
 const conComp=rows=>compSel().size?rows.filter(r=>compOk(r.comp??r.comprador)):rows;
 function filtrar(base,F,mesIni){
   sincComp(F);MS.cascada(base,F,FL,FO);
-  if(mesIni&&!S['ini_'+mesIni]){const op=(MS.X[mesIni]||{}).opts||[];if(op.length){S['ini_'+mesIni]=1;MS.set(mesIni,[op[0].v]);MS.cascada(base,F,FL,FO);}}
+  if(mesIni&&!S['ini_'+mesIni]){const op=(MS.X[mesIni]||{}).opts||[];if(op.length){S['ini_'+mesIni]=1;
+    // mes inicial: el mes en curso; si no tiene datos, el más reciente que no sea futuro (OTIF trae pendientes con compromiso en meses que vienen)
+    const hoyM=new Date().toISOString().slice(0,7),ini=op.find(o=>o.v===hoyM)||op.find(o=>o.v&&o.v<hoyM)||op[0];
+    MS.set(mesIni,[ini.v]);MS.cascada(base,F,FL,FO);}}
   return base.filter(r=>MS.pasa(r,F));
 }
 function limpiarF(F,keep){F.forEach(([id])=>{if(!esComp(id)&&!(keep||[]).includes(id))MS.clear(id);});}
