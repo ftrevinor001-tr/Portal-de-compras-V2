@@ -2426,6 +2426,9 @@ async function calculoAutomatico(file){
     const espejo=()=>{const ls=[...lg.children].map(d=>d.textContent).filter(Boolean);for(;visto<ls.length;visto++)log('   '+ls[visto]);};
     const iv=setInterval(espejo,700);
     try{await w.run('calc');}finally{clearInterval(iv);espejo();}
+    // El Cálculo diario deja en memoria todo el libro y el cálculo (más de 1 GB en Chrome). Si no estás viendo esa pestaña, se descarga al terminar.
+    setTimeout(()=>{try{if(typeof TAB_ACT!=='undefined'&&TAB_ACT===8)return;const m0=performance.memory?performance.memory.usedJSHeapSize:0;fr.src='about:blank';fr.removeAttribute('src');
+      setTimeout(()=>{const m1=performance.memory?performance.memory.usedJSHeapSize:0;if(window.rendLog)rendLog('liberar Cálculo diario',null,{lt_n:Math.round((m0-m1)/1e6)});},15000);}catch(e){}},3000);
     const t=lg.textContent||'';
     if(/❌/.test(t))log('❌ El Cálculo diario no terminó. Revisa el mensaje de arriba o córrelo desde Admin → Cálculo diario → 6.');
     else{log('✅ Cálculo diario publicado: Planeación, Telegram y Seguimiento ya usan los datos de hoy.');EST_PORTAL=null;}
