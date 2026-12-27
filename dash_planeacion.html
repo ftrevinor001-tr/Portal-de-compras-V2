@@ -10,7 +10,7 @@
 <script src="lab_mayoreo.js?v=20261222a" charset="utf-8"></script>
 <script src="red_tiendas.js?v=20261222a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
-<script src="plan_otif.js?v=20261226a" charset="utf-8"></script>
+<script src="plan_otif.js?v=20261226b" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
 :root{
@@ -210,6 +210,8 @@ tr.det td{background:#f8fafc!important;padding:12px 14px}
   <section class="pane" id="pane-otif">
     <div class="row" style="margin-bottom:12px;align-items:center;gap:8px;flex-wrap:wrap">
       <label class="sm">Año <select id="o2-anio" onchange="pintarOTIF()"></select></label>
+      <div id="o2-comp" data-t="Comprador"></div><div id="o2-grupo" data-t="Grupo"></div><div id="o2-sub" data-t="Subgrupo"></div><div id="o2-ssub" data-t="Sub-subgrupo"></div><div id="o2-mes" data-t="Mes de la OC"></div>
+      <button class="btn" onclick="limpiarF(O2F);pintarOTIF()">Limpiar</button>
       <label class="sm">Medición <select id="o2-tipo" onchange="pintarOTIF()"><option value="">Mensual y anual</option><option value="MENSUAL">Solo mensuales</option><option value="ANUAL">Solo anuales</option></select></label>
       <input id="o2-q" type="search" placeholder="Buscar proveedor" style="min-width:220px" oninput="clearTimeout(window._o2q);window._o2q=setTimeout(pintarOTIF,250)">
       <label class="sm"><input type="checkbox" id="o2-sinlt" onchange="pintarOTIF()"> Solo sin lead time</label>
@@ -363,7 +365,7 @@ async function abrir(){
   [['d-comprar','comprar'],['d-cambia','cambia'],['d-mf','mf']].forEach(([id,k])=>$(id).onclick=()=>{S.f[k]=!S.f[k];$(id).classList.toggle('on',S.f[k]);S.limite=400;pintarDetalle();});
   $('p-est').onchange=()=>pintarPedir();
   // Filtros de selección múltiple en cascada de cada pestaña
-  [[TBF,()=>pintarTablero()],[PF,()=>pintarPedir()],[PCF,()=>pintarPrecision()],[TF,()=>pintarTarget()]].forEach(([F,fn])=>F.forEach(([id])=>MS.mount(id,{t:esComp(id)?'Comprador':undefined,todos:FTODOS[id]||'Todos',on:esComp(id)?()=>{compDesde(id);S.limite=400;fn();}:fn})));
+  [[TBF,()=>pintarTablero()],[PF,()=>pintarPedir()],[PCF,()=>pintarPrecision()],[TF,()=>pintarTarget()],[O2F,()=>pintarOTIF()]].forEach(([F,fn])=>F.forEach(([id])=>MS.mount(id,{t:esComp(id)?'Comprador':undefined,todos:FTODOS[id]||'Todos',on:esComp(id)?()=>{compDesde(id);S.limite=400;fn();}:fn})));
   await recargar();
 }
 async function recargar(){
@@ -408,12 +410,14 @@ const PF=[['p-comp',r=>r.comp],['p-estm',r=>r.est],['p-rot',r=>r.rot],['p-marca'
 const PCF=[['pc-comp',x=>x.comp],['pc-mes',x=>(x.fecha_oc||'').slice(0,7)],['pc-res',x=>x.res],['pc-prov',x=>x.prov],['pc-marca',x=>cl_(x.clave).m],['pc-est',x=>x.est],['pc-mot',x=>x.motivo||'']];
 const TF=[['tg-comp',a=>a.comprador],['t-mes',a=>a.fecha_alarma.slice(0,7)],['t-res',a=>a.resultado_target||'EN PLAZO'],['t-niv',a=>a.resultado_target?'':((cl_(a.clave).nv)||(cl_(a.clave).est==='FALTANTE'?'FALTANTE':'—'))],['t-tipo',a=>a.tipo==='FALTANTE_DIRECTO'?'FALTANTE DIRECTO':'RIESGO'],['t-rot',a=>cl_(a.clave).rot],['t-marca',a=>cl_(a.clave).m],['t-grupo',a=>cl_(a.clave).g]];
 const OF=[['of-comp',l=>l.comprador],['o-mes',l=>l.mes],['o-prov',l=>l.proveedor],['o-marca',l=>cl_(l.clave).m],['o-ot',l=>l.pendiente?'PENDIENTE':l.on_time==null?'SIN FECHA':l.on_time?'SÍ':'NO'],['o-if',l=>l.pendiente?'PENDIENTE':l.in_full?'SÍ':'NO'],['o-base',l=>l.base]];
-const FTODOS={'pc-mes':'Todos','t-mes':'Todos','o-mes':'Todos'};
+const FTODOS={'pc-mes':'Todos','t-mes':'Todos','o-mes':'Todos','o2-mes':'Todos los meses'};
+// OTIF por proveedor: el comprador y el grupo son los de la CLAVE (RP06-09 = quien le compra); la línea sin clave (OC sin recibo) queda «(sin dato)»
+const O2F=[['o2-comp',l=>l.comp],['o2-grupo',l=>l.grupo],['o2-sub',l=>l.sub],['o2-ssub',l=>l.ssub],['o2-mes',l=>l.mes]];
 const mesL=v=>v?fmtMes(v):'(sin fecha)',mesO=(a,b)=>b.v.localeCompare(a.v);
-const FL={'tb-temp':v=>P.TEMP_L[v]||v,'p-temp':v=>P.TEMP_L[v]||v,'p-estm':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-est':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-mes':mesL,'t-mes':mesL,'t-res':v=>P.T_LBL[v]||(v==='EN PLAZO'?'⏳ En plazo':v),'t-niv':v=>v?({ALTO:'🔴 Alto',MEDIO:'🟠 Medio',BAJO:'🟡 Bajo',FALTANTE:'⚫ Faltante','—':'—'})[v]||v:'(con resultado)','o-mes':mesL,'pc-mot':v=>v?(((S.catMot||[]).find(o=>o.k===v)||{}).l||v):'(sin motivo)','o-base':v=>v?v.charAt(0)+v.slice(1).toLowerCase():'(sin dato)'};
-const FO={'pc-mes':mesO,'t-mes':mesO,'o-mes':mesO,'tb-rot':(a,b)=>DFO['d-rot'](a,b),'p-rot':(a,b)=>DFO['d-rot'](a,b),'t-rot':(a,b)=>DFO['d-rot'](a,b),'p-estm':(a,b)=>DFO['d-est'](a,b),'tb-temp':(a,b)=>DFO['d-temp'](a,b),'p-temp':(a,b)=>DFO['d-temp'](a,b)};
+const FL={'o2-mes':mesL,'tb-temp':v=>P.TEMP_L[v]||v,'p-temp':v=>P.TEMP_L[v]||v,'p-estm':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-est':v=>EST[v]?EST[v].l:(v||'(sin dato)'),'pc-mes':mesL,'t-mes':mesL,'t-res':v=>P.T_LBL[v]||(v==='EN PLAZO'?'⏳ En plazo':v),'t-niv':v=>v?({ALTO:'🔴 Alto',MEDIO:'🟠 Medio',BAJO:'🟡 Bajo',FALTANTE:'⚫ Faltante','—':'—'})[v]||v:'(con resultado)','o-mes':mesL,'pc-mot':v=>v?(((S.catMot||[]).find(o=>o.k===v)||{}).l||v):'(sin motivo)','o-base':v=>v?v.charAt(0)+v.slice(1).toLowerCase():'(sin dato)'};
+const FO={'o2-mes':mesO,'pc-mes':mesO,'t-mes':mesO,'o-mes':mesO,'tb-rot':(a,b)=>DFO['d-rot'](a,b),'p-rot':(a,b)=>DFO['d-rot'](a,b),'t-rot':(a,b)=>DFO['d-rot'](a,b),'p-estm':(a,b)=>DFO['d-est'](a,b),'tb-temp':(a,b)=>DFO['d-temp'](a,b),'p-temp':(a,b)=>DFO['d-temp'](a,b)};
 // Aplica la cascada y regresa las filas que pasan. mesIni = filtro de mes que arranca en el mes más reciente.
-const COMP_IDS=['tb-comp','d-comp','p-comp','pc-comp','tg-comp'];
+const COMP_IDS=['tb-comp','d-comp','p-comp','pc-comp','tg-comp','o2-comp'];
 const esComp=id=>COMP_IDS.includes(id);
 // Al cambiar el comprador en una pestaña se cambia el de arriba (y con él, el de todas las pestañas)
 function compDesde(id){const v=[...MS.sel(id)];MS.set('g-comp',v);lsSet('plan_dash_comp',JSON.stringify(v));}
@@ -818,11 +822,14 @@ async function cargarOTIF(){
 // ══════════ OTIF por proveedor (dic-2026): plan_otif.js ══════════
 async function cargarOTIF2(){
   if(S.ot2)return S.ot2;
-  const [base,lin,man]=await Promise.all([OTIF.cargar(sb),
+  const [base,lin,man,est]=await Promise.all([OTIF.cargar(sb),
     todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cancelada,entrega_directa').order('folio').order('clave')),
-    sb.from('plan_proveedores').select('proveedor,lead_time_dias')]);
+    sb.from('plan_proveedores').select('proveedor,lead_time_dias'),
+    sb.from('lab_carga_archivo').select('datos').eq('tipo','rp0609').maybeSingle()]);
   if(!base)throw new Error('Todavía no está cargada la base del OTIF: sube en Admin → Cálculo diario el RP01-23 (Órdenes de Compra) y el RP01-24 (Historial de Recibo detallado) del año.');
-  S.ot2={base,lin:lin.map(l=>({...l,fecha_oc:P.d10(l.fecha_oc)})),man:(man.data||[]),ltClave:new Map(S.claves.map(r=>[Number(r.c),r.lt])),res:{}};
+  // estructura comercial por clave (RP06-09): [clave, comprador, grupo, subgrupo, sub-subgrupo, …]
+  const ec=new Map();((est&&est.data&&est.data.datos)||[]).forEach(r=>ec.set(Number(r[0]),{comp:r[1]||'',g:r[2]||'',sg:r[3]||'',ssg:r[4]||''}));
+  S.ot2={base,ec,lin:lin.map(l=>({...l,fecha_oc:P.d10(l.fecha_oc)})),man:(man.data||[]),ltClave:new Map(S.claves.map(r=>[Number(r.c),r.lt])),res:{}};
   return S.ot2;
 }
 const o2pct=v=>v==null?'—':Math.round(v*1000)/10+'%';
@@ -832,17 +839,21 @@ async function pintarOTIF(){
   const anios=[...new Set(Object.values(D.base.ocs).map(o=>String(o[0]).slice(0,4)))].filter(a=>a>='2026').sort().reverse();
   const sel=$('o2-anio');if(!sel.options.length){sel.innerHTML=anios.map(a=>'<option>'+a+'</option>').join('')||'<option>'+new Date().getFullYear()+'</option>';}
   const anio=sel.value;
-  const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man}));S.ot2r=R;
+  const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man}));
+  if(!R._enr){R._enr=1;const SD='(sin dato)';R.lineas.forEach(x=>{const e=x.clave==null?null:D.ec.get(x.clave),c=x.clave==null?null:S.byClave.get(x.clave);
+    x.comp=(e&&e.comp)||(c&&c.comp)||x.comprador||SD;x.grupo=(e&&e.g)||(c&&c.g)||SD;x.sub=(e&&e.sg)||SD;x.ssub=(e&&e.ssg)||SD;});}
+  const LF=filtrar(R.lineas,O2F);
+  S.ot2r={...R,lineas:LF,provs:OTIF.agrupar(LF,R.mesesN)};
   $('o2-act').textContent=D.base.actualizado?'Base al '+new Date(D.base.actualizado).toLocaleDateString('es-MX'):'';
   const q=P.norm($('o2-q').value),tipo=$('o2-tipo').value,sinlt=$('o2-sinlt').checked;
-  const provs=R.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
+  const RF=S.ot2r,provs=RF.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
   // tarjetas
-  const sum=f=>{const o={cal:0,ok:0,no:0,pend:0};R.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;});return o;};
-  const G=sum(()=>true),M=sum(p=>p.tipo==='MENSUAL'),A=sum(p=>p.tipo==='ANUAL'),sinL=R.provs.filter(p=>!p.lead);
+  const sum=f=>{const o={cal:0,ok:0,no:0,pend:0};RF.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;});return o;};
+  const G=sum(()=>true),M=sum(p=>p.tipo==='MENSUAL'),A=sum(p=>p.tipo==='ANUAL'),sinL=RF.provs.filter(p=>!p.lead);
   const kc=(c,t,n,p)=>'<div class="kc sm" style="--c:'+c+';cursor:default"><div class="t"><i></i>'+t+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
   $('o-cards').innerHTML=kc('var(--st-x)','🚚 OTIF general '+anio,o2pct(G.cal?G.ok/G.cal:null),fmtN(G.ok)+' de '+fmtN(G.cal)+' líneas cumplen')
-    +kc('var(--st-o)','📅 Mensuales',o2pct(M.cal?M.ok/M.cal:null),R.provs.filter(p=>p.tipo==='MENSUAL').length+' proveedores')
-    +kc('var(--st-r)','🗓️ Anuales',o2pct(A.cal?A.ok/A.cal:null),R.provs.filter(p=>p.tipo==='ANUAL').length+' proveedores')
+    +kc('var(--st-o)','📅 Mensuales',o2pct(M.cal?M.ok/M.cal:null),RF.provs.filter(p=>p.tipo==='MENSUAL').length+' proveedores')
+    +kc('var(--st-r)','🗓️ Anuales',o2pct(A.cal?A.ok/A.cal:null),RF.provs.filter(p=>p.tipo==='ANUAL').length+' proveedores')
     +kc('var(--st-f)','❌ No cumplen',fmtN(G.no),'líneas tarde, incompletas o que no llegaron')
     +kc('var(--st-n)','⏳ Pendientes',fmtN(G.pend),'aún no vence su compromiso o sin lead time')
     +kc('var(--st-f)','⚠️ Sin lead time',sinL.length,'proveedores: captura su lead time');

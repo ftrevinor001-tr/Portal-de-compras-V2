@@ -118,14 +118,18 @@
     const mesHoy=hoy.slice(0,4)===anio?Number(hoy.slice(5,7)):12;
     const meses={};ocs.forEach(o=>{(meses[o.prov]||(meses[o.prov]=new Set())).add(Number(o.fecha.slice(5,7)));});
     const tipo=p=>{const s=meses[p]||new Set();for(let m=1;m<=mesHoy;m++)if(!s.has(m))return'ANUAL';return'MENSUAL';};
+    const mesesN={};Object.keys(meses).forEach(p=>mesesN[p]=meses[p].size);
+    out.forEach(x=>{x.tipo=tipo(x.proveedor);});
+    return{lineas:out,provs:O.agrupar(out,mesesN),anio,hoy,mesHoy,mesesN};
+  };
+  // Resumen por proveedor de un grupo de líneas (sirve también para las líneas filtradas por comprador, grupo o mes)
+  O.agrupar=(lineas,mesesN)=>{
     const res={};const add=(o,x)=>{o.n++;if(x.pendiente){o.pend++;return;}o.cal++;if(x.ok)o.ok++;else o.no++;if(x.on_time)o.ot++;if(x.in_full)o.inf++;};
     const nuevo=()=>({n:0,cal:0,ok:0,no:0,pend:0,ot:0,inf:0});
-    out.forEach(x=>{const r=res[x.proveedor]||(res[x.proveedor]={proveedor:x.proveedor,tipo:tipo(x.proveedor),lead:x.lead,lead_origen:x.lead_origen,ocs:new Set(),tot:nuevo(),mes:{}});
-      r.ocs.add(x.folio);add(r.tot,x);add(r.mes[x.mes]||(r.mes[x.mes]=nuevo()),x);x.tipo=r.tipo;});
-    const pct=o=>o.cal?o.ok/o.cal:null;
-    const provs=Object.values(res).map(r=>({...r,ocs:r.ocs.size,meses_con_oc:(meses[r.proveedor]||new Set()).size,otif:pct(r.tot),on_time:r.tot.cal?r.tot.ot/r.tot.cal:null,in_full:r.tot.cal?r.tot.inf/r.tot.cal:null}))
+    lineas.forEach(x=>{const r=res[x.proveedor]||(res[x.proveedor]={proveedor:x.proveedor,tipo:x.tipo,lead:x.lead,lead_origen:x.lead_origen,ocs:new Set(),tot:nuevo(),mes:{}});
+      r.ocs.add(x.folio);add(r.tot,x);add(r.mes[x.mes]||(r.mes[x.mes]=nuevo()),x);});
+    return Object.values(res).map(r=>({...r,ocs:r.ocs.size,meses_con_oc:(mesesN||{})[r.proveedor]||0,otif:r.tot.cal?r.tot.ok/r.tot.cal:null,on_time:r.tot.cal?r.tot.ot/r.tot.cal:null,in_full:r.tot.cal?r.tot.inf/r.tot.cal:null}))
       .sort((a,b)=>b.tot.n-a.tot.n);
-    return{lineas:out,provs,anio,hoy,mesHoy,pct};
   };
   window.OTIF=O;
 })();
