@@ -83,9 +83,9 @@
     const L=new Map();(lineas||[]).forEach(l=>{const f=Number(l.folio);(L.get(f)||L.set(f,[]).get(f)).push(l);});
     const R=new Map();const porOC=new Map();Object.entries(base.rec||{}).forEach(([k,v])=>{const[f,c]=k.split('|').map(Number);R.set(k,v);(porOC.get(f)||porOC.set(f,[]).get(f)).push(c);});
     // OCs del año que cuentan
-    const ocs=[];Object.entries(base.ocs||{}).forEach(([f,o])=>{const[fe,prov,s,est,bo,ed]=o;if(String(fe).slice(0,4)!==anio||s!==suc||est==='CANCELADO'||ed)return;ocs.push({folio:Number(f),fecha:fe,prov,bo});});
+    const ocs=[];Object.entries(base.ocs||{}).forEach(([f,o])=>{const[fe,prov,s,est,bo,ed]=o;if(String(fe).slice(0,4)!==anio||s!==suc||est==='CANCELADO'||ed||!P.provAnaliza(prov))return;ocs.push({folio:Number(f),fecha:fe,prov,bo});});
     // las OCs que el portal ya lee por clave (plan_oc_lineas) aunque no vengan en la base
-    L.forEach((ls,f)=>{if(base.ocs&&base.ocs[f])return;const l=ls[0];const fe=String(l.fecha_oc||'').slice(0,10);if(fe.slice(0,4)!==anio||ls.every(x=>x.entrega_directa||x.cancelada))return;ocs.push({folio:f,fecha:fe,prov:l.proveedor,bo:'',soloLineas:true});});
+    L.forEach((ls,f)=>{if(base.ocs&&base.ocs[f])return;const l=ls[0];const fe=String(l.fecha_oc||'').slice(0,10);if(fe.slice(0,4)!==anio||!P.provAnaliza(l.proveedor)||ls.every(x=>x.entrega_directa||x.cancelada))return;ocs.push({folio:f,fecha:fe,prov:l.proveedor,bo:'',soloLineas:true});});
     // lead times por proveedor con las claves de sus OCs
     const pk=[];ocs.forEach(o=>{(L.get(o.folio)||[]).forEach(l=>pk.push([o.prov,l.clave]));(porOC.get(o.folio)||[]).forEach(c=>pk.push([o.prov,c]));});
     const LT=O.leadTimes(pk,ltClave,opc.manual);
