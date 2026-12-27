@@ -1237,6 +1237,12 @@ P.provKey=s=>{let t=P.norm(s).replace(/[.,;()]/g,' ').replace(/\s+/g,' ').trim()
 P.provValido=s=>!!s&&!/OTROS INGRESOS|AJUSTE|TRASPASO|INVENTARIO INICIAL|MASYFERR|MAS Y FERR/.test(P.norm(s));
 // 26-dic-2026 (Fernando): MASYFERR (traspasos internos) y OTROS INGRESOS no se analizan como proveedores en ninguna parte del portal (OTIF, Compromiso OCs, Back Orders, proveedor de la clave)
 P.provAnaliza=s=>P.provValido(s);
+// 26-dic-2026 (Fernando): claves de compras generales/corporativas y estatus especiales NO se consideran en ninguna parte del portal.
+// Estatus de compra del RP06-09: la lista de claves se guarda en plan_config 'claves_fuera' (se rehace al subir el RP06-09).
+P.R.EST_FUERA=['INSUMO','INSUMO NR','INSUMO R','REGALOS','SW','SOBREPEDIDO','SOBRE PEDIDO','DESCONTINUADO','DESCONTINUADA','DESABASTO','LIQUIDACION'];
+P.estFuera=e=>P.R.EST_FUERA.includes(P.norm(e));
+P.clavesFuera=sb=>{if(P._cf)return P._cf;P._cf=(async()=>{try{const{data}=await sb.from('plan_config').select('valor').eq('id','claves_fuera').maybeSingle();return new Set(((data&&data.valor&&data.valor.claves)||[]).map(Number));}catch(e){return new Set();}})();return P._cf;};
+P.sinFuera=async(sb,rows,campo)=>{const F=await P.clavesFuera(sb);if(!F.size)return rows;campo=campo||'clave';return(rows||[]).filter(r=>!F.has(Number(r[campo])));};
 // Última OC por clave (proveedores válidos): Map clave → {p, f, n (proveedores distintos)}
 P.ultimaOC=lineas=>{const m=new Map();(lineas||[]).forEach(l=>{if(!P.provValido(l.proveedor))return;const k=Number(l.clave),f=String(l.fecha_oc||'').slice(0,10);
   const x=m.get(k)||{p:null,f:'',ps:new Set()};x.ps.add(P.provKey(l.proveedor));if(f>=x.f){x.f=f;x.p=String(l.proveedor).trim();}m.set(k,x);});

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard — Estatus de Back Orders</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="plan_logica.js?v=20261226b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261226c" charset="utf-8"></script>
 <script>
 window.SB_URL="https://lyjbuhttdikfhmufunra.supabase.co";window.SB_KEY="sb_publishable_9CGnUVxR36vOvPLvaToJ7A_ztI7s6yT";
 window.sbGet=function(){return window.__SB||(window.__SB=window.supabase.createClient(window.SB_URL,window.SB_KEY));};
@@ -550,6 +550,17 @@ function resolverComprador(o){
   return 'SIN ASIGNAR';
 }
 // Lee el mapa de asignaciones manuales desde Supabase (una sola vez por carga)
+// OCs de compras generales/corporativas: todas sus líneas abiertas son de claves con estatus que no se consideran
+// (insumos, regalos, SW, sobrepedido, descontinuadas, desabasto, liquidación → plan_config 'claves_fuera')
+let FOLIOS_FUERA=null;
+async function cargarFoliosFuera(){
+  try{const sb=window.sbGet();const{data}=await sb.from('plan_config').select('valor').eq('id','claves_fuera').maybeSingle();
+    const F=new Set(((data&&data.valor&&data.valor.claves)||[]).map(Number));if(!F.size)return;
+    const por=new Map();for(let i=0;;i+=1000){const r=await sb.from('plan_oc_lineas').select('folio,clave').is('cerrada_en',null).order('folio').order('clave').range(i,i+999);if(r.error)throw r.error;
+      (r.data||[]).forEach(l=>{const f=String(l.folio);const o=por.get(f)||{n:0,x:0};o.n++;if(F.has(Number(l.clave)))o.x++;por.set(f,o);});if(!r.data||r.data.length<1000)break;}
+    FOLIOS_FUERA=new Set([...por].filter(([,o])=>o.n&&o.x===o.n).map(([f])=>f));
+  }catch(e){console.warn('folios fuera',e);}
+}
 async function cargarMapaManualOC(){
   try{
     const sb=window.sbGet();
@@ -598,6 +609,7 @@ function normalizeOrders(estadoMap){
   allOrders=allOrders.filter(o=>o._comp!=='NO VALIDA');
   // MASYFERR (traspasos) y OTROS INGRESOS no son proveedores: no se analizan
   if(window.P&&P.provAnaliza)allOrders=allOrders.filter(o=>!o._prov||P.provAnaliza(o._prov));
+  if(FOLIOS_FUERA&&FOLIOS_FUERA.size)allOrders=allOrders.filter(o=>!FOLIOS_FUERA.has(String(o._folio)));
 }
 
 // ── PROCESS XLSX WORKBOOK ─────────────────────────────────────────────────
@@ -1164,7 +1176,7 @@ function exportToExcel(){
 // ── INIT ───────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded',()=>{
   // 1) Carga el mapa de asignaciones manuales, 2) luego los datos de BO
-  Promise.all([cargarMapaManualOC(),cargarSinED()]).finally(()=>{
+  Promise.all([cargarMapaManualOC(),cargarSinED(),cargarFoliosFuera()]).finally(()=>{
     sbLoadBO(()=>{ showDashboard(); }, err=>{ console.warn('BO:', err.message); /* splash manual */ });
   });
 });

@@ -17,10 +17,11 @@
     let restr=new Set();try{const{data}=await sb.from('claves_restringidas').select('clave,comprador,activa,autorizado_en').eq('activa',true);
       (data||[]).forEach(x=>{const b=x.autorizado_en?new Date(String(x.autorizado_en).slice(0,10)+'T12:00:00'):null;if(b&&!isNaN(b)&&Math.floor((Date.now()-b.getTime())/864e5)>=30)return;restr.add(String(x.clave).trim()+'||'+String(x.comprador||'').trim().toUpperCase());});}catch(e){}
     let metaCfg={};try{const{data}=await sb.from('plan_config').select('valor').eq('id','bono_objetivos').maybeSingle();metaCfg=(data&&data.valor)||{};}catch(e){}
-    const [al,cer,cmp]=await Promise.all([
+    let [al,cer,cmp]=await Promise.all([
       todo(()=>sb.from('plan_alarmas').select('clave,comprador,fecha_alarma,tipo,resultado_target,oc_folio,fecha_oc,dias_dif').gte('fecha_alarma',ini).order('fecha_alarma').order('clave')),
       todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').gte('cerrada_en',ini).order('folio').order('clave')),
       todo(()=>sb.from('plan_oc_compromiso').select('folio,fecha').order('folio'))]);
+    if(P.sinFuera)cer=await P.sinFuera(sb,cer);   // sin insumos, regalos, SW, sobrepedido, descontinuadas, desabasto ni liquidación
     const folios=[...new Set(cer.map(l=>Number(l.folio)))];const recs=new Map();
     const [det,reales]=await Promise.all([
       P.enLotes?P.enLotes(folios,150,lote=>todo(()=>sb.from('plan_recepciones').select('folio,clave,fecha,cantidad').in('folio',lote).order('folio').order('clave').order('fecha')))

@@ -197,7 +197,11 @@
           log.msg('   ✓ '+t.reporte+': '+F(d.n)+(r.id==='rp0116'||r.id==='rp0107'?' líneas':r.id==='rp0123'?' OCs':r.id==='rp0124'?' folios de entrada':' claves')+(CD.arch[r.id].fecha?' · consulta del '+CD.arch[r.id].fecha:''));
           if(r.id==='rp0124'){log.msg('   Periodo del '+(d.desde||'?')+' al '+(d.hasta||'?')+' · '+Object.keys(d.estatus).map(function(e){return e+' '+F(d.estatus[e]);}).join(' · ')+' folios');
             CD.D.rp0124=C.fusionarEntradas(CD.D.rp0124,d);await guardarPeriodico('rp0124',CD.D.rp0124,f.name,d.hasta,log);}
-          if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);}
+          if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);
+          // Claves que no se consideran en ninguna parte del portal (estatus de compra del RP06-09: insumos, regalos, SW, sobrepedido, descontinuadas…)
+          if(r.id==='rp0609'&&d.claves){try{var cf=[];d.claves.forEach(function(x){if(P.estFuera(x.estC))cf.push(x.clave);});cf.sort(function(a,b){return a-b;});
+            var rc=await sb.from('plan_config').upsert({id:'claves_fuera',valor:{estatus:P.R.EST_FUERA,claves:cf,fuente:'RP06-09',actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+            P._cf=null;log.msg(rc.error?'   ⚠️ No se guardó la lista de claves que no se consideran: '+rc.error.message:'   🚫 '+F(cf.length)+' claves de insumos, regalos, SW, sobrepedido, descontinuadas, desabasto y liquidación quedan fuera de OTIF, Compromiso OCs y Back Orders',rc.error?'w':undefined);}catch(e){}}}
         var nombres=hs.map(function(x){return P.norm(x.nombre);});
         if(nombres.indexOf('BASE PRODUCCION')>=0){var bp=null;CD.raw.base=hs[nombres.indexOf('BASE PRODUCCION')].aoa;try{var wbx={SheetNames:hs.map(function(x){return x.nombre;}),Sheets:{}};hs.forEach(function(x){wbx.Sheets[x.nombre]=XLSX.utils.aoa_to_sheet(x.aoa);});bp=P.baseProduccion(wbx);}catch(e){}
           if(bp&&bp.length){n++;CD.D.baseProd=bp;var rb=await sb.from('lab_carga_archivo').upsert({tipo:'base_prod',nombre:f.name,filas:bp.length,datos:bp,cargado_en:new Date().toISOString()},{onConflict:'tipo'});

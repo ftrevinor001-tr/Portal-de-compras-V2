@@ -80,12 +80,16 @@
   // opc: {anio, hoy, manual:[plan_proveedores], suc:'SANVER'}
   O.calcular=(base,lineas,ltClave,opc)=>{
     opc=opc||{};const hoy=opc.hoy||new Date().toISOString().slice(0,10),anio=String(opc.anio||hoy.slice(0,4)),suc=P.norm(opc.suc||'SANVER');
-    const L=new Map();(lineas||[]).forEach(l=>{const f=Number(l.folio);(L.get(f)||L.set(f,[]).get(f)).push(l);});
-    const R=new Map();const porOC=new Map();Object.entries(base.rec||{}).forEach(([k,v])=>{const[f,c]=k.split('|').map(Number);R.set(k,v);(porOC.get(f)||porOC.set(f,[]).get(f)).push(c);});
+    const L=new Map();(lineas||[]).forEach(l=>{if(opc.fuera&&opc.fuera.has(Number(l.clave)))return;const f=Number(l.folio);(L.get(f)||L.set(f,[]).get(f)).push(l);});
+    const FU=opc.fuera||new Set();   // claves de estatus que no se consideran (insumos, regalos, SW, sobrepedido, descontinuadas…)
+    const R=new Map();const porOC=new Map();Object.entries(base.rec||{}).forEach(([k,v])=>{const[f,c]=k.split('|').map(Number);if(FU.has(c))return;R.set(k,v);(porOC.get(f)||porOC.set(f,[]).get(f)).push(c);});
     // OCs del año que cuentan
     const ocs=[];Object.entries(base.ocs||{}).forEach(([f,o])=>{const[fe,prov,s,est,bo,ed]=o;if(String(fe).slice(0,4)!==anio||s!==suc||est==='CANCELADO'||ed||!P.provAnaliza(prov))return;ocs.push({folio:Number(f),fecha:fe,prov,bo});});
     // las OCs que el portal ya lee por clave (plan_oc_lineas) aunque no vengan en la base
     L.forEach((ls,f)=>{if(base.ocs&&base.ocs[f])return;const l=ls[0];const fe=String(l.fecha_oc||'').slice(0,10);if(fe.slice(0,4)!==anio||!P.provAnaliza(l.proveedor)||ls.every(x=>x.entrega_directa||x.cancelada))return;ocs.push({folio:f,fecha:fe,prov:l.proveedor,bo:'',soloLineas:true});});
+    if(FU.size){const crudo=new Map();Object.keys(base.rec||{}).forEach(k=>{const[f,c]=k.split('|').map(Number);(crudo.get(f)||crudo.set(f,[]).get(f)).push(c);});
+      (lineas||[]).forEach(l=>{const f=Number(l.folio);(crudo.get(f)||crudo.set(f,[]).get(f)).push(Number(l.clave));});
+      ocs.forEach(o=>{const cs=crudo.get(o.folio);if(cs&&cs.length&&cs.every(c=>FU.has(c)))o.todoFuera=true;});}
     // lead times por proveedor con las claves de sus OCs
     const pk=[];ocs.forEach(o=>{(L.get(o.folio)||[]).forEach(l=>pk.push([o.prov,l.clave]));(porOC.get(o.folio)||[]).forEach(c=>pk.push([o.prov,c]));});
     const LT=O.leadTimes(pk,ltClave,opc.manual);
@@ -112,11 +116,12 @@
       if(o.soloLineas)return;
       const cs=porOC.get(o.folio)||[];
       if(cs.length)cs.forEach(c=>mk(c,null,R.get(o.folio+'|'+c),true));   // 26-dic-2026 (Fernando): clave con recibo = completa
-      else if(o.bo==='CANCELADO'||o.bo==='PENDIENTE')mk(null,null,[],false);   // OC que nunca tuvo recibo
+      else if((o.bo==='CANCELADO'||o.bo==='PENDIENTE')&&!o.todoFuera)mk(null,null,[],false);   // OC que nunca tuvo recibo
     });
     // clasificación por proveedor
     const mesHoy=hoy.slice(0,4)===anio?Number(hoy.slice(5,7)):12;
-    const meses={};ocs.forEach(o=>{(meses[o.prov]||(meses[o.prov]=new Set())).add(Number(o.fecha.slice(5,7)));});
+    // meses con OC: solo OCs que sí cuentan (con alguna línea fuera de los estatus excluidos)
+    const meses={};const conLinea=new Set(out.map(x=>x.folio));ocs.forEach(o=>{if(!conLinea.has(o.folio))return;(meses[o.prov]||(meses[o.prov]=new Set())).add(Number(o.fecha.slice(5,7)));});
     const tipo=p=>{const s=meses[p]||new Set();for(let m=1;m<=mesHoy;m++)if(!s.has(m))return'ANUAL';return'MENSUAL';};
     const mesesN={};Object.keys(meses).forEach(p=>mesesN[p]=meses[p].size);
     out.forEach(x=>{x.tipo=tipo(x.proveedor);});

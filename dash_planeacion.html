@@ -6,11 +6,11 @@
 <title>Planeación e indicadores</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261226b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261226c" charset="utf-8"></script>
 <script src="lab_mayoreo.js?v=20261222a" charset="utf-8"></script>
 <script src="red_tiendas.js?v=20261222a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
-<script src="plan_otif.js?v=20261226c" charset="utf-8"></script>
+<script src="plan_otif.js?v=20261226d" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
 :root{
@@ -494,7 +494,8 @@ async function alarmasMes(mes){
 async function otifMes(mes){
   if(S.otif)return S.otif.filter(l=>l.mes===mes);
   if(MESK.ot&&MESK.ot.mes===mes)return MESK.ot.d;
-  const cer=await todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').gte('cerrada_en',mes+'-01').order('folio').order('clave'));
+  let cer=await todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').gte('cerrada_en',mes+'-01').order('folio').order('clave'));
+  cer=await P.sinFuera(sb,cer);
   const fol=[...new Set(cer.map(l=>Number(l.folio)))];
   const [rec,reales,cmp]=await Promise.all([
     P.enLotes(fol,150,lote=>todo(()=>sb.from('plan_recepciones').select('folio,clave,fecha,cantidad').in('folio',lote).order('folio').order('clave').order('fecha'))),
@@ -737,7 +738,7 @@ async function cargarPrecision(){
     todo(()=>sb.from('plan_empaques').select('clave,uni_compra,factor_conv').order('clave')),
     todo(()=>sb.from('plan_oc_motivo').select('*').order('folio').order('clave')),P.uniCargar(sb),
     sb.from('motivos_precision2').select('motivo,etiqueta,orden').order('orden',{ascending:true})]);
-  S.lineasSug=lin;S.emps=new Map(emp.map(e=>[Number(e.clave),e]));S.motivos=new Map(mot.map(m=>[Number(m.folio)+'|'+Number(m.clave),m]));S.catMot=(cat.data||[]).map(m=>({k:m.motivo,l:m.etiqueta||m.motivo}));
+  S.lineasSug=await P.sinFuera(sb,lin);S.emps=new Map(emp.map(e=>[Number(e.clave),e]));S.motivos=new Map(mot.map(m=>[Number(m.folio)+'|'+Number(m.clave),m]));S.catMot=(cat.data||[]).map(m=>({k:m.motivo,l:m.etiqueta||m.motivo}));
 }
 async function pintarPrecision(){
   try{await cargarPrecision();}catch(e){$('pc-body').innerHTML='<tr><td class="empty">No se pudieron leer las OCs ('+esc(e.message||e)+'). ¿Ya corriste plan_tablas_6.sql?</td></tr>';return;}
@@ -807,13 +808,14 @@ function excelTarget(){descargarXLSX([[(S.tgtFilas||[]).map(a=>({'Fecha alarma':
 // ══════════ OTIF ══════════
 async function cargarOTIF(){
   if(S.otif)return;
-  const [cer,rec,cmp]=await Promise.all([
+  let [cer,rec,cmp]=await Promise.all([
     todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').not('cerrada_en','is',null).order('folio').order('clave')),
     todo(()=>sb.from('plan_recepciones').select('folio,clave,fecha,cantidad').order('folio').order('clave').order('fecha')),
     todo(()=>sb.from('plan_oc_compromiso').select('folio,fecha').order('folio'))]);
   // líneas que el proveedor aún no termina de entregar (OC abierta): quedan como PENDIENTE (no califican hasta cerrarse)
   let abi=[];try{abi=await todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,cancelada,cerrada_en,pend_inicial,entrega_directa').is('cerrada_en',null).order('folio').order('clave'));}catch(e){}
   // Entradas reales (RP01-07): fecha y cantidad del recibo; si la línea no tiene, la recepción detectada por el portal
+  cer=await P.sinFuera(sb,cer);abi=await P.sinFuera(sb,abi);
   const recs=P.recepMapa(rec,await P.cargarReales(sb,cer.concat(abi).map(l=>l.folio)));
   const comp=new Map(cmp.filter(c=>c.fecha).map(c=>[Number(c.folio),P.d10(c.fecha)]));
   const lt=new Map(S.claves.map(r=>[Number(r.c),r.lt]));
@@ -829,7 +831,8 @@ async function cargarOTIF2(){
   if(!base)throw new Error('Todavía no está cargada la base del OTIF: sube en Admin → Cálculo diario el RP01-23 (Órdenes de Compra) y el RP01-24 (Historial de Recibo detallado) del año.');
   // estructura comercial por clave (RP06-09): [clave, comprador, grupo, subgrupo, sub-subgrupo, …]
   const ec=new Map();((est&&est.data&&est.data.datos)||[]).forEach(r=>ec.set(Number(r[0]),{comp:r[1]||'',g:r[2]||'',sg:r[3]||'',ssg:r[4]||''}));
-  S.ot2={base,ec,lin:lin.map(l=>({...l,fecha_oc:P.d10(l.fecha_oc)})),man:(man.data||[]),ltClave:new Map(S.claves.map(r=>[Number(r.c),r.lt])),res:{}};
+  const fuera=await P.clavesFuera(sb);
+  S.ot2={base,ec,fuera,lin:lin.map(l=>({...l,fecha_oc:P.d10(l.fecha_oc)})),man:(man.data||[]),ltClave:new Map(S.claves.map(r=>[Number(r.c),r.lt])),res:{}};
   return S.ot2;
 }
 const o2pct=v=>v==null?'—':Math.round(v*1000)/10+'%';
@@ -839,7 +842,7 @@ async function pintarOTIF(){
   const anios=[...new Set(Object.values(D.base.ocs).map(o=>String(o[0]).slice(0,4)))].filter(a=>a>='2026').sort().reverse();
   const sel=$('o2-anio');if(!sel.options.length){sel.innerHTML=anios.map(a=>'<option>'+a+'</option>').join('')||'<option>'+new Date().getFullYear()+'</option>';}
   const anio=sel.value;
-  const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man}));
+  const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man,fuera:D.fuera}));
   if(!R._enr){R._enr=1;const SD='(sin dato)';R.lineas.forEach(x=>{const e=x.clave==null?null:D.ec.get(x.clave),c=x.clave==null?null:S.byClave.get(x.clave);
     x.comp=(e&&e.comp)||(c&&c.comp)||x.comprador||SD;x.grupo=(e&&e.g)||(c&&c.g)||SD;x.sub=(e&&e.sg)||SD;x.ssub=(e&&e.ssg)||SD;});}
   const LF=filtrar(R.lineas,O2F);
