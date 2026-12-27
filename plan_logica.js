@@ -1239,7 +1239,8 @@ P.provValido=s=>!!s&&!/OTROS INGRESOS|AJUSTE|TRASPASO|INVENTARIO INICIAL|MASYFER
 P.provAnaliza=s=>P.provValido(s);
 // 26-dic-2026 (Fernando): claves de compras generales/corporativas y estatus especiales NO se consideran en ninguna parte del portal.
 // Estatus de compra del RP06-09: la lista de claves se guarda en plan_config 'claves_fuera' (se rehace al subir el RP06-09).
-P.R.EST_FUERA=['INSUMO','INSUMO NR','INSUMO R','REGALOS','SW','SOBREPEDIDO','SOBRE PEDIDO','DESCONTINUADO','DESCONTINUADA','DESABASTO','LIQUIDACION'];
+P.R.EST_FUERA=['INSUMO','INSUMO NR','INSUMO R','INSUMO CONSTRUCTORA','REGALOS','SW','SOBREPEDIDO','SOBRE PEDIDO','DESCONTINUADO','DESCONTINUADA','DESABASTO','LIQUIDACION',
+  'SERVICIO','NO SOLICITADO','OUTLET','KIT','TEMPORADA','LINEA'];   // 26-dic-2026: Fernando agregó los 7 últimos
 P.estFuera=e=>P.R.EST_FUERA.includes(P.norm(e));
 P.clavesFuera=sb=>{if(P._cf)return P._cf;P._cf=(async()=>{try{const{data}=await sb.from('plan_config').select('valor').eq('id','claves_fuera').maybeSingle();return new Set(((data&&data.valor&&data.valor.claves)||[]).map(Number));}catch(e){return new Set();}})();return P._cf;};
 P.sinFuera=async(sb,rows,campo)=>{const F=await P.clavesFuera(sb);if(!F.size)return rows;campo=campo||'clave';return(rows||[]).filter(r=>!F.has(Number(r[campo])));};
