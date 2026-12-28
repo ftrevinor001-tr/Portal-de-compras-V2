@@ -211,10 +211,11 @@ tr.det td{background:#f8fafc!important;padding:12px 14px}
     <div class="row" style="margin-bottom:12px;align-items:center;gap:8px;flex-wrap:wrap">
       <label class="sm">Año <select id="o2-anio" onchange="pintarOTIF()"></select></label>
       <div id="o2-comp" data-t="Comprador"></div><div id="o2-grupo" data-t="Grupo"></div><div id="o2-sub" data-t="Subgrupo"></div><div id="o2-ssub" data-t="Sub-subgrupo"></div><div id="o2-mes" data-t="Mes de la OC"></div>
-      <button class="btn" onclick="limpiarF(O2F);pintarOTIF()">Limpiar</button>
+      
       <label class="sm">Medición <select id="o2-tipo" onchange="pintarOTIF()"><option value="">Mensual y anual</option><option value="MENSUAL">Solo mensuales</option><option value="ANUAL">Solo anuales</option></select></label>
       <input id="o2-q" type="search" placeholder="Buscar proveedor" style="min-width:220px" oninput="clearTimeout(window._o2q);window._o2q=setTimeout(pintarOTIF,250)">
       <label class="sm"><input type="checkbox" id="o2-sinlt" onchange="pintarOTIF()"> Solo sin lead time</label>
+      <button class="btn" onclick="limpiarOTIF()" title="Quita todos los filtros de OTIF (deja el año)">✖ Limpiar filtros</button>
       <button class="btn" onclick="excelOTIF()">⬇ Excel</button>
       <span class="mut sm" id="o2-act"></span>
     </div>
@@ -844,14 +845,19 @@ async function pintarOTIF(){
   const anio=sel.value;
   const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man,fuera:D.fuera}));
   if(!R._enr){R._enr=1;const SD='(sin dato)';R.lineas.forEach(x=>{const e=x.clave==null?null:D.ec.get(x.clave),c=x.clave==null?null:S.byClave.get(x.clave);
-    x.comp=(e&&e.comp)||(c&&c.comp)||x.comprador||SD;x.grupo=(e&&e.g)||(c&&c.g)||SD;x.sub=(e&&e.sg)||SD;x.ssub=(e&&e.ssg)||SD;});}
+    x.comp=(e&&e.comp)||(c&&c.comp)||x.comprador||SD;x.grupo=(e&&e.g)||(c&&c.g)||SD;x.sub=(e&&e.sg)||SD;x.ssub=(e&&e.ssg)||SD;});
+    const pn=new Map();R.lineas.forEach(x=>{let v=pn.get(x.proveedor);if(v==null){v=P.norm(x.proveedor);pn.set(x.proveedor,v);}x.pn=v;});}
   // Las partidas solo se vuelven a filtrar y agrupar si cambian el año o los filtros de casillas; la búsqueda de proveedor,
   // «Medición» y «Solo sin lead time» solo filtran la lista de proveedores (antes cada letra re-filtraba ~78 mil partidas y trababa Chrome).
-  const sig=anio+'|'+O2F.map(([id])=>id+':'+[...MS.sel(id)].sort().join(',')).join('|')+'|'+(D.res[anio]?1:0);
-  if(!S.ot2r||S.ot2r._sig!==sig||S.ot2r._R!==R){const LF=filtrar(R.lineas,O2F);S.ot2r={...R,lineas:LF,provs:OTIF.agrupar(LF,R.mesesN),_sig:sig,_R:R};S.o2detSig=null;}
-  $('o2-act').textContent=D.base.actualizado?'Base al '+new Date(D.base.actualizado).toLocaleDateString('es-MX'):'';
+  // Cascada (27-dic-2026): la búsqueda de proveedor, «Medición» y «Solo sin lead time» filtran primero las partidas, y con lo que queda
+  // se arman las opciones de comprador, grupo, subgrupo, sub-subgrupo y mes. Solo se recalcula si cambia algún filtro.
   const q=P.norm($('o2-q').value),tipo=$('o2-tipo').value,sinlt=$('o2-sinlt').checked;
-  const RF=S.ot2r,provs=RF.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
+  const sig=anio+'|'+q+'|'+tipo+'|'+(sinlt?1:0)+'|'+O2F.map(([id])=>id+':'+[...MS.sel(id)].sort().join(',')).join('|');
+  if(!S.ot2r||S.ot2r._sig!==sig||S.ot2r._R!==R){
+    const pre=(q||tipo||sinlt)?R.lineas.filter(x=>(!q||x.pn.includes(q))&&(!tipo||x.tipo===tipo)&&(!sinlt||!x.lead)):R.lineas;
+    const LF=filtrar(pre,O2F);S.ot2r={...R,lineas:LF,provs:OTIF.agrupar(LF,R.mesesN),_sig:sig,_R:R};S.o2detSig=null;}
+  $('o2-act').textContent=D.base.actualizado?'Base al '+new Date(D.base.actualizado).toLocaleDateString('es-MX'):'';
+  const RF=S.ot2r,provs=RF.provs;
   // tarjetas
   const sum=f=>{const o={cal:0,ok:0,no:0,pend:0,ot:0};RF.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;o.ot+=p.tot.ot;});return o;};
   const G=sum(()=>true),M=sum(p=>p.tipo==='MENSUAL'),A=sum(p=>p.tipo==='ANUAL'),sinL=RF.provs.filter(p=>!p.lead);
@@ -879,6 +885,7 @@ async function pintarOTIF(){
     +(anu.length>(S.o2lim||300)?'<tr><td colspan="11"><button class="btn" onclick="S.o2lim=(S.o2lim||300)+300;pintarOTIF()">Mostrar 300 más ('+fmtN(S.o2lim||300)+' de '+fmtN(anu.length)+')</button></td></tr>':'')+'</tbody>';
   if(S.o2prov&&S.o2detSig!==S.o2prov+'|'+S.ot2r._sig)verLineasOTIF(encodeURIComponent(S.o2prov),true);
 }
+function limpiarOTIF(){limpiarF(O2F);$('o2-q').value='';$('o2-tipo').value='';$('o2-sinlt').checked=false;S.o2prov=null;const d=$('o2-det-c');if(d)d.style.display='none';pintarOTIF();}
 function verLineasOTIF(pe,quedar){
   const prov=decodeURIComponent(pe);S.o2prov=prov;const R=S.ot2r;if(!R)return;S.o2detSig=prov+'|'+R._sig;
   const ls=R.lineas.filter(x=>x.proveedor===prov).sort((a,b)=>(a.ok-b.ok)||(a.fecha_oc<b.fecha_oc?1:-1));
