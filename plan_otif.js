@@ -2,7 +2,8 @@
 // · Se mide por PROVEEDOR y por LÍNEA (OC + clave). Solo sucursal SANVER, solo CEDI (sin entregas directas), sin OCs canceladas.
 // · Fecha compromiso = fecha de la OC + lead time del PROVEEDOR (el tiempo de entrega más común de sus claves, en días;
 //   se puede fijar a mano en plan_proveedores.lead_time_dias). La fecha que capturan los compradores ya no se usa.
-// · A tiempo y completa = llegó toda la cantidad a más tardar en la fecha compromiso (+ la holgura del portal).
+// · 27-dic-2026: OTIF = partidas a tiempo Y completas / total de partidas. On Time = primer recibo dentro del compromiso;
+//   In Full = de las a tiempo, las que se completaron dentro del compromiso. El OTIF nunca supera al On Time.
 // · Sin llegar completa: si ya pasó su compromiso = NO CUMPLE; si aún no vence = PENDIENTE (no cuenta todavía).
 // · MENSUAL: proveedor con OC en todos los meses del año (hasta el mes en curso) → OTIF por mes en que se fincó la OC.
 //   ANUAL: el resto (OCs saltando meses) → un OTIF con todas sus OCs fincadas en el año.
@@ -102,13 +103,18 @@
         let fFull=null;
         if(ped!=null){let s=0;for(const r of rec){s+=r[1];if(s>=ped-1e-9){fFull=r[0];break;}}}
         else if(inFullHdr&&rec.length)fFull=rec[rec.length-1][0];
-        const ult=rec.length?rec[rec.length-1][0]:null;let estado,ot=null,inf=null;
+        // 27-dic-2026 (Fernando): OTIF = partidas que llegaron A TIEMPO y COMPLETAS / total de partidas.
+        // On Time = la partida llegó (primer recibo) a más tardar en su fecha compromiso. De esas, In Full = se completó
+        // también dentro del compromiso. Así el OTIF nunca supera al On Time (100 partidas, 75 a tiempo, 70 completas → 70%).
+        const pri=rec.length?rec[0][0]:null,ult=rec.length?rec[rec.length-1][0]:null;let estado,ot=null,inf=null;
         if(!ref)estado='SIN LEAD TIME';
-        else if(fFull){inf=true;ot=fFull<=lim;estado=ot?'A TIEMPO Y COMPLETA':'COMPLETA TARDE';}
-        else if(ped==null&&o.bo==='CANCELADO'){inf=false;ot=false;estado='NO LLEGÓ (BO CANCELADO)';}
-        else if(vencida){inf=false;ot=false;estado=rec.length?'INCOMPLETA VENCIDA':'NO LLEGÓ (VENCIDA)';}
-        else estado='PENDIENTE';
-        out.push({folio:o.folio,fecha_oc:o.fecha,mes:o.fecha.slice(0,7),proveedor:o.prov,clave,comprador:comp||'',pedido:ped,recibido:tot,f_completa:fFull,ult_recibo:ult,
+        else{ot=!!pri&&pri<=lim;inf=!!fFull&&fFull<=lim;
+          if(inf)estado='A TIEMPO Y COMPLETA';
+          else if(fFull)estado=ot?'A TIEMPO, SE COMPLETÓ TARDE':'TARDE';
+          else if(ped==null&&o.bo==='CANCELADO')estado='NO LLEGÓ (BO CANCELADO)';
+          else if(vencida)estado=ot?'A TIEMPO PERO INCOMPLETA':rec.length?'TARDE E INCOMPLETA':'NO LLEGÓ (VENCIDA)';
+          else{estado='PENDIENTE';ot=inf=null;}}
+        out.push({folio:o.folio,fecha_oc:o.fecha,mes:o.fecha.slice(0,7),proveedor:o.prov,clave,comprador:comp||'',pedido:ped,recibido:tot,f_primer:pri,f_completa:fFull,ult_recibo:ult,
           lead:lt?lt.dias:null,lead_origen:lt?lt.origen:'',ref,hol,estado,on_time:ot,in_full:inf,ok:estado==='A TIEMPO Y COMPLETA',pendiente:estado==='PENDIENTE'||estado==='SIN LEAD TIME',
           fuente:ped!=null?'por clave':'Back Order de la OC',bo:o.bo});};
       const ls=(L.get(o.folio)||[]).filter(l=>!l.entrega_directa);
@@ -133,7 +139,7 @@
     const nuevo=()=>({n:0,cal:0,ok:0,no:0,pend:0,ot:0,inf:0});
     lineas.forEach(x=>{const r=res[x.proveedor]||(res[x.proveedor]={proveedor:x.proveedor,tipo:x.tipo,lead:x.lead,lead_origen:x.lead_origen,ocs:new Set(),tot:nuevo(),mes:{}});
       r.ocs.add(x.folio);add(r.tot,x);add(r.mes[x.mes]||(r.mes[x.mes]=nuevo()),x);});
-    return Object.values(res).map(r=>({...r,ocs:r.ocs.size,meses_con_oc:(mesesN||{})[r.proveedor]||0,otif:r.tot.cal?r.tot.ok/r.tot.cal:null,on_time:r.tot.cal?r.tot.ot/r.tot.cal:null,in_full:r.tot.cal?r.tot.inf/r.tot.cal:null}))
+    return Object.values(res).map(r=>({...r,ocs:r.ocs.size,meses_con_oc:(mesesN||{})[r.proveedor]||0,otif:r.tot.cal?r.tot.ok/r.tot.cal:null,on_time:r.tot.cal?r.tot.ot/r.tot.cal:null,in_full:r.tot.ot?r.tot.inf/r.tot.ot:null}))   // In Full = de las que llegaron a tiempo, cuántas completas
       .sort((a,b)=>b.tot.n-a.tot.n);
   };
   window.OTIF=O;

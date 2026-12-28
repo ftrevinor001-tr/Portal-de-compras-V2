@@ -10,7 +10,7 @@
 <script src="lab_mayoreo.js?v=20261222a" charset="utf-8"></script>
 <script src="red_tiendas.js?v=20261222a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
-<script src="plan_otif.js?v=20261226d" charset="utf-8"></script>
+<script src="plan_otif.js?v=20261227a" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
 :root{
@@ -219,7 +219,7 @@ tr.det td{background:#f8fafc!important;padding:12px 14px}
       <span class="mut sm" id="o2-act"></span>
     </div>
     <div class="cards" id="o-cards"></div>
-    <div class="note" style="margin:8px 0">OTIF por <b>proveedor</b> y por <b>línea</b> (OC + clave), solo SANVER y solo lo que llega al CEDI. <b>Fecha compromiso</b> = fecha de la OC + <b>lead time del proveedor</b> (el tiempo de entrega más común de sus claves; se puede fijar a mano), con la holgura del portal (3 días o el 10% del lead time). <b>Cumple</b> = llegó toda la cantidad a más tardar en esa fecha. Lo que no llegó completo y ya venció cuenta como <b>no cumple</b>; lo que aún no vence queda <b>pendiente</b>. <b>Mensuales</b>: proveedores con OC todos los meses del año (OTIF por mes en que se fincó la OC). <b>Anuales</b>: los demás (un OTIF con todas sus OCs del año). OCs anteriores a oct-2026: cada clave con recibo cuenta como completa (no hay cantidad pedida por clave).</div>
+    <div class="note" style="margin:8px 0">OTIF por <b>proveedor</b> y por <b>línea</b> (OC + clave), solo SANVER y solo lo que llega al CEDI. <b>Fecha compromiso</b> = fecha de la OC + <b>lead time del proveedor</b> (el tiempo de entrega más común de sus claves; se puede fijar a mano), con la holgura del portal (3 días o el 10% del lead time). <b>OTIF</b> = partidas que llegaron <b>a tiempo y completas</b> entre el total de partidas: primero se ve cuáles llegaron a tiempo (<b>On Time</b>, primer recibo dentro del compromiso) y de esas cuáles se completaron dentro del compromiso (<b>In Full</b>). El OTIF nunca puede superar al On Time: 100 partidas, 75 a tiempo y 70 de ellas completas = 70%. Lo que no llegó completo y ya venció cuenta como <b>no cumple</b>; lo que aún no vence queda <b>pendiente</b>. <b>Mensuales</b>: proveedores con OC todos los meses del año (OTIF por mes en que se fincó la OC). <b>Anuales</b>: los demás (un OTIF con todas sus OCs del año). OCs anteriores a oct-2026: cada clave con recibo cuenta como completa (no hay cantidad pedida por clave).</div>
     <div class="card" id="o2-mens-c"><h2>Proveedores mensuales <span class="mut sm" id="o2-mens-n"></span></h2><div class="sub">OTIF de cada mes (por mes en que se fincó la OC). Clic en el proveedor para ver sus líneas.</div><div class="tw" style="max-height:60vh"><table id="o2-mens"></table></div></div>
     <div class="card" id="o2-anu-c"><h2>Proveedores anuales <span class="mut sm" id="o2-anu-n"></span></h2><div class="sub">Un solo OTIF con todas las OCs fincadas en el año. Clic en el proveedor para ver sus líneas.</div><div class="tw" style="max-height:60vh"><table id="o2-anu"></table></div></div>
     <div class="card" id="o2-det-c" style="display:none"><h2 id="o2-det-t"></h2><div class="sub" id="o2-det-s"></div><div class="tw" style="max-height:60vh"><table><thead id="o-head"></thead><tbody id="o-body"></tbody></table></div></div>
@@ -851,10 +851,11 @@ async function pintarOTIF(){
   const q=P.norm($('o2-q').value),tipo=$('o2-tipo').value,sinlt=$('o2-sinlt').checked;
   const RF=S.ot2r,provs=RF.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
   // tarjetas
-  const sum=f=>{const o={cal:0,ok:0,no:0,pend:0};RF.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;});return o;};
+  const sum=f=>{const o={cal:0,ok:0,no:0,pend:0,ot:0};RF.provs.filter(f).forEach(p=>{o.cal+=p.tot.cal;o.ok+=p.tot.ok;o.no+=p.tot.no;o.pend+=p.tot.pend;o.ot+=p.tot.ot;});return o;};
   const G=sum(()=>true),M=sum(p=>p.tipo==='MENSUAL'),A=sum(p=>p.tipo==='ANUAL'),sinL=RF.provs.filter(p=>!p.lead);
   const kc=(c,t,n,p)=>'<div class="kc sm" style="--c:'+c+';cursor:default"><div class="t"><i></i>'+t+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
-  $('o-cards').innerHTML=kc('var(--st-x)','🚚 OTIF general '+anio,o2pct(G.cal?G.ok/G.cal:null),fmtN(G.ok)+' de '+fmtN(G.cal)+' líneas cumplen')
+  $('o-cards').innerHTML=kc('var(--st-x)','🚚 OTIF general '+anio,o2pct(G.cal?G.ok/G.cal:null),fmtN(G.ok)+' de '+fmtN(G.cal)+' partidas a tiempo y completas')
+    +kc('var(--st-o)','⏱️ On Time',o2pct(G.cal?G.ot/G.cal:null),fmtN(G.ot)+' llegaron a tiempo · '+o2pct(G.ot?G.ok/G.ot:null)+' de ellas completas')
     +kc('var(--st-o)','📅 Mensuales',o2pct(M.cal?M.ok/M.cal:null),RF.provs.filter(p=>p.tipo==='MENSUAL').length+' proveedores')
     +kc('var(--st-r)','🗓️ Anuales',o2pct(A.cal?A.ok/A.cal:null),RF.provs.filter(p=>p.tipo==='ANUAL').length+' proveedores')
     +kc('var(--st-f)','❌ No cumplen',fmtN(G.no),'líneas tarde, incompletas o que no llegaron')
@@ -870,7 +871,7 @@ async function pintarOTIF(){
     +(mens.map(p=>'<tr><td>'+provLk(p)+'</td><td class="num">'+ltCelda(p)+'</td>'+mesesN.map(m=>{const o=p.mes[anio+'-'+String(m).padStart(2,'0')];const v=o&&o.cal?o.ok/o.cal:null;
         return'<td class="num" style="'+o2col(v)+'" title="'+(o?fmtN(o.ok)+' de '+fmtN(o.cal)+' líneas · '+fmtN(o.pend)+' pendientes':'sin OC')+'">'+o2pct(v)+'</td>';}).join('')
       +'<td class="num" style="font-weight:700;'+o2col(p.otif)+'">'+o2pct(p.otif)+'</td><td class="num">'+fmtN(p.tot.cal)+'</td><td class="num">'+fmtN(p.tot.pend)+'</td></tr>').join('')||'<tr><td class="empty" colspan="20">Sin proveedores con OC todos los meses con este filtro.</td></tr>')+'</tbody>';
-  $('o2-anu').innerHTML='<thead><tr><th>Proveedor</th><th class="num">Lead time (días)</th><th class="num">Meses con OC</th><th class="num">OCs</th><th class="num">Líneas calificadas</th><th class="num">Cumplen</th><th class="num">No cumplen</th><th class="num">Pendientes</th><th class="num">On Time</th><th class="num">In Full</th><th class="num">OTIF '+anio+'</th></tr></thead><tbody>'
+  $('o2-anu').innerHTML='<thead><tr><th>Proveedor</th><th class="num">Lead time (días)</th><th class="num">Meses con OC</th><th class="num">OCs</th><th class="num">Líneas calificadas</th><th class="num">Cumplen</th><th class="num">No cumplen</th><th class="num">Pendientes</th><th class="num" title="Partidas cuyo primer recibo llegó dentro del compromiso">On Time</th><th class="num" title="De las que llegaron a tiempo, cuántas se completaron dentro del compromiso">In Full (de las a tiempo)</th><th class="num" title="A tiempo y completas / total de partidas">OTIF '+anio+'</th></tr></thead><tbody>'
     +(anu.slice(0,S.o2lim||300).map(p=>'<tr><td>'+provLk(p)+'</td><td class="num">'+ltCelda(p)+'</td><td class="num">'+p.meses_con_oc+'</td><td class="num">'+fmtN(p.ocs)+'</td><td class="num">'+fmtN(p.tot.cal)+'</td><td class="num">'+fmtN(p.tot.ok)+'</td><td class="num">'+fmtN(p.tot.no)+'</td><td class="num">'+fmtN(p.tot.pend)+'</td>'
       +'<td class="num">'+o2pct(p.on_time)+'</td><td class="num">'+o2pct(p.in_full)+'</td><td class="num" style="font-weight:700;'+o2col(p.otif)+'">'+o2pct(p.otif)+'</td></tr>').join('')||'<tr><td class="empty" colspan="11">Sin proveedores con este filtro.</td></tr>')
     +(anu.length>(S.o2lim||300)?'<tr><td colspan="11"><button class="btn" onclick="S.o2lim=(S.o2lim||300)+300;pintarOTIF()">Mostrar 300 más ('+fmtN(S.o2lim||300)+' de '+fmtN(anu.length)+')</button></td></tr>':'')+'</tbody>';
@@ -881,9 +882,9 @@ function verLineasOTIF(pe,quedar){
   const ls=R.lineas.filter(x=>x.proveedor===prov).sort((a,b)=>(a.ok-b.ok)||(a.fecha_oc<b.fecha_oc?1:-1));
   $('o2-det-c').style.display='';$('o2-det-t').innerHTML='Líneas de '+esc(prov)+' <a class="lk sm" onclick="S.o2prov=null;$(\'o2-det-c\').style.display=\'none\'">cerrar</a>';
   const p=R.provs.find(x=>x.proveedor===prov)||{};$('o2-det-s').textContent=(p.tipo||'')+' · lead time '+(p.lead?p.lead+' días':'sin dato')+' · '+fmtN(ls.length)+' líneas';
-  const pill={'A TIEMPO Y COMPLETA':'p-ok','COMPLETA TARDE':'p-bad','PENDIENTE':'p-n','SIN LEAD TIME':'p-warn'};
-  $('o-head').innerHTML='<tr><th>OC</th><th>Fecha OC</th><th>Clave</th><th class="num">Pedido</th><th class="num">Recibido</th><th>Compromiso</th><th>Completa el</th><th>Último recibo</th><th>Resultado</th><th>Fuente</th></tr>';
-  $('o-body').innerHTML=ls.slice(0,1000).map(x=>'<tr><td>'+x.folio+'</td><td>'+fmtF(x.fecha_oc)+'</td><td>'+(x.clave==null?'<span class="mut">(sin recibo)</span>':x.clave)+'</td><td class="num">'+(x.pedido==null?'—':fmtN(x.pedido))+'</td><td class="num">'+fmtN(x.recibido)+'</td><td>'+(x.ref?fmtF(x.ref):'—')+'</td><td>'+(x.f_completa?fmtF(x.f_completa):'—')+'</td><td>'+(x.ult_recibo?fmtF(x.ult_recibo):'—')+'</td><td><span class="pill '+(pill[x.estado]||'p-bad')+'">'+esc(x.estado)+'</span></td><td class="sm mut">'+esc(x.fuente)+'</td></tr>').join('')
+  const pill={'A TIEMPO Y COMPLETA':'p-ok','A TIEMPO, SE COMPLETÓ TARDE':'p-warn','A TIEMPO PERO INCOMPLETA':'p-warn','PENDIENTE':'p-n','SIN LEAD TIME':'p-warn'};
+  $('o-head').innerHTML='<tr><th>OC</th><th>Fecha OC</th><th>Clave</th><th class="num">Pedido</th><th class="num">Recibido</th><th>Compromiso</th><th>Primer recibo</th><th>Completa el</th><th>Resultado</th><th>Fuente</th></tr>';
+  $('o-body').innerHTML=ls.slice(0,1000).map(x=>'<tr><td>'+x.folio+'</td><td>'+fmtF(x.fecha_oc)+'</td><td>'+(x.clave==null?'<span class="mut">(sin recibo)</span>':x.clave)+'</td><td class="num">'+(x.pedido==null?'—':fmtN(x.pedido))+'</td><td class="num">'+fmtN(x.recibido)+'</td><td>'+(x.ref?fmtF(x.ref):'—')+'</td><td>'+(x.f_primer?fmtF(x.f_primer):'—')+'</td><td>'+(x.f_completa?fmtF(x.f_completa):'—')+'</td><td><span class="pill '+(pill[x.estado]||'p-bad')+'">'+esc(x.estado)+'</span></td><td class="sm mut">'+esc(x.fuente)+'</td></tr>').join('')
     +(ls.length>1000?'<tr><td colspan="10" class="mut">Se muestran 1,000 de '+fmtN(ls.length)+'; el Excel trae todas.</td></tr>':'');
   if(!quedar)$('o2-det-c').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -899,8 +900,8 @@ function excelOTIF(){
   const mens=R.provs.filter(p=>p.tipo==='MENSUAL').map(p=>{const o={'Proveedor':p.proveedor,'Lead time (días)':p.lead||'','Origen lead time':p.lead_origen};
     for(let m=1;m<=R.mesHoy;m++){const x=p.mes[R.anio+'-'+String(m).padStart(2,'0')];o['OTIF '+MN[m-1]+' %']=x&&x.cal?r1(x.ok/x.cal):'';o['Líneas '+MN[m-1]]=x?x.cal:0;}
     o['OTIF año %']=r1(p.otif);o['Líneas calificadas']=p.tot.cal;o['Pendientes']=p.tot.pend;return o;});
-  const anu=R.provs.filter(p=>p.tipo==='ANUAL').map(p=>({'Proveedor':p.proveedor,'Lead time (días)':p.lead||'','Origen lead time':p.lead_origen,'Meses con OC':p.meses_con_oc,'OCs':p.ocs,'Líneas calificadas':p.tot.cal,'Cumplen':p.tot.ok,'No cumplen':p.tot.no,'Pendientes':p.tot.pend,'On Time %':r1(p.on_time),'In Full %':r1(p.in_full),'OTIF %':r1(p.otif)}));
-  const det=R.lineas.map(x=>({'Proveedor':x.proveedor,'Medición':x.tipo,'OC':x.folio,'Fecha OC':x.fecha_oc,'Mes':x.mes,'Clave':x.clave==null?'':x.clave,'Comprador':x.comprador,'Pedido':x.pedido==null?'':x.pedido,'Recibido':x.recibido,'Lead time (días)':x.lead||'','Fecha compromiso':x.ref||'','Holgura (días)':x.hol,'Completa el':x.f_completa||'','Último recibo':x.ult_recibo||'','Resultado':x.estado,'A tiempo':x.on_time==null?'':x.on_time?'SÍ':'NO','Completa':x.in_full==null?'':x.in_full?'SÍ':'NO','Cuenta en el OTIF':x.pendiente?'NO (pendiente)':'SÍ','Fuente':x.fuente,'Back Order OC':x.bo||''}));
+  const anu=R.provs.filter(p=>p.tipo==='ANUAL').map(p=>({'Proveedor':p.proveedor,'Lead time (días)':p.lead||'','Origen lead time':p.lead_origen,'Meses con OC':p.meses_con_oc,'OCs':p.ocs,'Líneas calificadas':p.tot.cal,'Cumplen':p.tot.ok,'No cumplen':p.tot.no,'Pendientes':p.tot.pend,'On Time %':r1(p.on_time),'In Full de las a tiempo %':r1(p.in_full),'OTIF %':r1(p.otif)}));
+  const det=R.lineas.map(x=>({'Proveedor':x.proveedor,'Medición':x.tipo,'OC':x.folio,'Fecha OC':x.fecha_oc,'Mes':x.mes,'Clave':x.clave==null?'':x.clave,'Comprador':x.comprador,'Pedido':x.pedido==null?'':x.pedido,'Recibido':x.recibido,'Lead time (días)':x.lead||'','Fecha compromiso':x.ref||'','Holgura (días)':x.hol,'Primer recibo':x.f_primer||'','Completa el':x.f_completa||'','Último recibo':x.ult_recibo||'','Resultado':x.estado,'Llegó a tiempo':x.on_time==null?'':x.on_time?'SÍ':'NO','Completa a tiempo':x.in_full==null?'':x.in_full?'SÍ':'NO','Cuenta en el OTIF':x.pendiente?'NO (pendiente)':'SÍ','Fuente':x.fuente,'Back Order OC':x.bo||''}));
   descargarXLSX([[mens,'Mensuales'],[anu,'Anuales'],[det,'Líneas']],'OTIF_proveedores_'+R.anio);
 }
 
