@@ -446,7 +446,7 @@ async function refrescarFolio(){
 }
 async function abrirFolio(folio){
   const f=S.folios.find(x=>x.folio===folio)||(await sb.from('plan_propuestas').select('*').eq('folio',folio).maybeSingle()).data;if(!f){toast('No encontré el folio');return;}
-  if(!S.actual||S.actual.folio!==f.folio)S.flt={q:'',sem:'',prov:'',marca:'',rot:'',niv:'',mot:'',dif:''};
+  if(!S.actual||S.actual.folio!==f.folio){S.flt={q:'',sem:'',prov:'',marca:'',rot:'',niv:'',mot:'',dif:''};S.fsort=null;}
   S.actual=f;S.lineas=await todo(()=>sb.from('plan_propuesta_lineas').select('*').eq('folio',folio).order('clave'));
   await cargarProyDatos();
   // Folios abiertos: el semáforo y los avisos se recalculan con la regla vigente (los autorizados o cancelados se quedan como se firmaron)
@@ -640,8 +640,8 @@ function pintarFolio(){
   pintarCmp();
   const tp=f.tipo_compra||'',VA=verAut(),MR=modoRev();
   const opsA=sel=>'<option value="">— Motivo —</option>'+AUT_MOTIVOS.map(m=>'<option'+(m===sel?' selected':'')+'>'+esc(m)+'</option>').join('');
-  $('f-head').innerHTML='<tr><th colspan="5"></th><th colspan="'+(tp?10:9)+'" class="gP" style="text-align:center">Portal (al '+fF(f.fecha_calculo)+') · '+(conBO()?'con BO':'sin BO')+(tp?' · '+P.TIPO_L[tp].toLowerCase():'')+'</th><th colspan="4" class="gS" style="text-align:center">Surtimiento</th><th colspan="5" class="gR" style="text-align:center">Comparativo</th>'+(VA?'<th colspan="4" class="gA" style="text-align:center">Autorizante</th>':'')+'<th colspan="2"></th></tr>'
-    +'<tr><th>Clave</th><th>Descripción</th><th>Origen</th><th>Proveedor</th><th>Estatus</th><th class="num gP">Exist.</th><th class="num gP">BO'+(tp==='NACIONAL'?' nacional':' CEDI')+'</th>'+(tp?'<th class="num gP">Stock prov. nac.</th>':'')+'<th class="num gP">Cons. ant.</th><th class="num gP">Cons. pron.</th><th class="num gP">T. entr.</th><th class="num gP">Obj.</th><th class="num gP">Prop. ant.</th><th class="num gP">Prop. pron.</th><th class="gP">Recomendada</th>'
+  $('f-head').innerHTML='<tr><th colspan="6"></th><th colspan="'+(tp?10:9)+'" class="gP" style="text-align:center">Portal (al '+fF(f.fecha_calculo)+') · '+(conBO()?'con BO':'sin BO')+(tp?' · '+P.TIPO_L[tp].toLowerCase():'')+'</th><th colspan="4" class="gS" style="text-align:center">Surtimiento</th><th colspan="5" class="gR" style="text-align:center">Comparativo</th>'+(VA?'<th colspan="4" class="gA" style="text-align:center">Autorizante</th>':'')+'<th colspan="2"></th></tr>'
+    +'<tr><th>Clave</th><th>Descripción</th><th>Marca</th><th>Origen</th><th>Proveedor</th><th>Estatus</th><th class="num gP">Exist.</th><th class="num gP">BO'+(tp==='NACIONAL'?' nacional':' CEDI')+'</th>'+(tp?'<th class="num gP">Stock prov. nac.</th>':'')+'<th class="num gP">Cons. ant.</th><th class="num gP">Cons. pron.</th><th class="num gP">T. entr.</th><th class="num gP">Obj.</th><th class="num gP">Prop. ant.</th><th class="num gP">Prop. pron.</th><th class="gP">Recomendada</th>'
     +'<th class="num gS">Pedido</th><th class="num gS">Anteo</th><th class="num gS">Pron</th><th class="num gS">Redond</th>'
     +'<th class="num gR">Meses ant. portal<br>(al llegar)</th><th class="num gR">Meses pron. portal<br>(al llegar)</th><th class="num gR">Diferencia vs<br>recomendada</th><th class="num gR">Diferencia en meses<br>vs ant. / pron.</th><th class="gR">Semáforo</th>'+(VA?'<th class="num gA">Cantidad<br>autorizante</th><th class="num gA">Meses al llegar<br>ant. / pron.</th><th class="gA">Semáforo<br>final</th><th class="gA">Motivo del ajuste</th>':'')+'<th>Avisos</th><th>Motivo y comentario</th></tr>';
   const ops='<option value="">— Motivo —</option>'+P.PROP_MOTIVOS.map(m=>'<option>'+esc(m)+'</option>').join('');
@@ -651,11 +651,26 @@ function pintarFolio(){
     const vR=e.difR==null?'—':'<b>'+sg(e.difR)+' pzs</b><div class="mut">'+sg(e.dmR,1)+' meses</div>';
     const rec=e.br&&e.br.b?'<b>'+nf(e.sR)+'</b><div class="badge" title="'+esc(e.br.por)+'">'+esc(baseTxt(e))+'</div>':'—';
     const mot=necesita||l.motivo?(ed?'<select onchange="guardarMotivo('+l.clave+',this.value,null)">'+ops.replace('<option>'+esc(l.motivo||'')+'</option>','<option selected>'+esc(l.motivo||'')+'</option>')+'</select><br><textarea placeholder="'+(l.semaforo==='ROJO'?'Comentario obligatorio':'Comentario')+'" onchange="guardarMotivo('+l.clave+',null,this.value)">'+esc(l.comentario||'')+'</textarea>':'<b>'+esc(l.motivo||'—')+'</b><div class="av">'+esc(l.comentario||'')+'</div>'):'<span class="mut">—</span>';
-    return '<tr data-k="'+l.clave+'"'+(ed&&!l.surt?' class="pend" style="background:#fdeaea"':faltaMotivo(l)&&ed?' class="pend" style="background:#fffaf0"':'')+'><td><b>'+l.clave+'</b>'+(ed?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarClave('+l.clave+')">quitar</a>':'')+(l.agregada_aut?'<div class="chip" style="background:#ede9fe;color:#5b21b6;font-size:10px;margin-top:3px">➕ agregada por autorizante</div>'+(MR?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarAgregada('+l.clave+')">quitar</a>':''):'')+'</td><td class="desc">'+esc(p.n)+'<div class="badge">'+esc(p.m||'')+'</div></td><td>'+(oriDe(l.clave)?'<span class="chip s-SIN">🚛 '+esc(oriDe(l.clave))+'</span>':'<span class="mut">—</span>')+'</td><td>'+provCeldaT(l.clave,tp,p.dual)+'</td><td>'+estFolio(p)+histChip(p)+(tp&&!p.dual?'<div class="chip s-ROJO" style="margin-top:3px" title="La clave no tiene datos de compra nacional e importación: se calcula con la hoja Detalle. Dala de alta en Admin y usa «Actualizar al cálculo».">sin datos nac./imp.</div>':'')+'</td>'
+    return '<tr data-k="'+l.clave+'"'+(ed&&!l.surt?' class="pend" style="background:#fdeaea"':faltaMotivo(l)&&ed?' class="pend" style="background:#fffaf0"':'')+'><td><b>'+l.clave+'</b>'+(ed?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarClave('+l.clave+')">quitar</a>':'')+(l.agregada_aut?'<div class="chip" style="background:#ede9fe;color:#5b21b6;font-size:10px;margin-top:3px">➕ agregada por autorizante</div>'+(MR?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarAgregada('+l.clave+')">quitar</a>':''):'')+'</td><td class="desc">'+esc(p.n)+'</td><td>'+esc(p.m||'—')+'</td><td>'+(oriDe(l.clave)?'<span class="chip s-SIN">🚛 '+esc(oriDe(l.clave))+'</span>':'<span class="mut">—</span>')+'</td><td>'+provCeldaT(l.clave,tp,p.dual)+'</td><td>'+estFolio(p)+histChip(p)+(tp&&!p.dual?'<div class="chip s-ROJO" style="margin-top:3px" title="La clave no tiene datos de compra nacional e importación: se calcula con la hoja Detalle. Dala de alta en Admin y usa «Actualizar al cálculo».">sin datos nac./imp.</div>':'')+'</td>'
       +'<td class="num">'+exRG(p)+'</td><td class="num">'+(tp?boTxt(q):nf(p.bo))+'</td>'+(tp?'<td class="num">'+stkTxt(p.dual)+'</td>':'')+'<td class="num">'+nf(p.A,1)+'</td><td class="num">'+nf(p.P,1)+'</td><td class="num">'+nf(q.lt,1)+(tp&&q.lt!==q.lt0?'<div class="badge" title="Hoja Detalle">det. '+nf(q.lt0,1)+'</div>':'')+'</td><td class="num">'+nf(q.pm,1)+(tp&&q.pm!==q.pm0?'<div class="badge" title="Hoja Detalle">det. '+nf(q.pm0,1)+'</div>':'')+'</td><td class="num">'+nf(e.sA)+'</td><td class="num">'+nf(e.sP)+'</td><td style="min-width:160px;max-width:200px;white-space:normal;line-height:1.3">'+rec+'<div style="font-size:10.5px;color:var(--tx2)">'+esc(e.br?e.br.por:'')+'</div></td>'
       +'<td class="num"><b>'+nf(l.pedido)+'</b>'+(l.pedido_aut!=null&&l.pedido_aut!==l.pedido?'<div style="color:var(--ok)">aut. '+nf(l.pedido_aut)+'</div>':'')+'</td><td class="num">'+nf(s.anteo,1)+'</td><td class="num">'+nf(s.pron,1)+'</td><td class="num mut">'+nf(s.redond)+'</td>'
       +'<td class="num">'+nf(e.mA,1)+'<div class="mut">('+nf(e.lA,1)+')</div></td><td class="num">'+nf(e.mP,1)+'<div class="mut">('+nf(e.lP,1)+')</div></td><td class="num">'+vR+'</td><td class="num mut">'+v+'</td><td>'+semChip(l.semaforo)+'</td>'+(VA?celdasAut(l,MR,opsA):'')+'<td class="av">'+(l.avisos?String(l.avisos).split(' | ').map(a=>'<div>'+esc(a)+'</div>').join(''):'')+(S.ventasF&&l.surt?'<a href="#" onclick="verProy('+l.clave+');return false" style="font-size:11px">📈 ver mes a mes</a>':'')+'</td><td>'+mot+'</td></tr>';}).join('')||'<tr><td colspan="'+((tp?26:25)+(VA?4:0))+'" class="mut">El folio no tiene claves.</td></tr>';
-  pintarFiltros();fijarColumnas();
+  pintarFiltros();ordenEncabezados();fijarColumnas();
+}
+// Ordenar la tabla del folio dando clic en cualquier encabezado (otro clic invierte; el tercero quita el orden)
+function ordenEncabezados(){
+  const tb=document.querySelector('#f-head');if(!tb||!tb.rows.length)return;const h2=tb.rows[tb.rows.length-1];
+  [...h2.cells].forEach((c,i)=>{if(c.querySelector('input,select'))return;c.style.cursor='pointer';c.title='Clic para ordenar';
+    c.querySelectorAll('.ord').forEach(x=>x.remove());if(S.fsort&&S.fsort.i===i){const sp=document.createElement('span');sp.className='ord';sp.textContent=S.fsort.d>0?' ▲':' ▼';c.appendChild(sp);}
+    c.onclick=()=>{const o=S.fsort;S.fsort=!o||o.i!==i?{i,d:1}:o.d>0?{i,d:-1}:null;if(S.fsort)aplicarOrden();else pintarFolio();ordenEncabezados();};});
+  if(S.fsort)aplicarOrden();
+}
+function aplicarOrden(){
+  const o=S.fsort,body=$('f-body');if(!o||!body)return;
+  const val=tr=>{const td=tr.cells[o.i];const t=td?td.textContent.trim().replace(/−/g,'-'):'';const m=/^[+-]?[\d,]*\.?\d+/.exec(t.replace(/^\$/,''));return m?{n:parseFloat(m[0].replace(/,/g,''))}:{t:t||'\uffff'};};
+  const rows=[...body.querySelectorAll('tr[data-k]')].map(tr=>[tr,val(tr)]);
+  rows.sort((a,b)=>{const x=a[1],y=b[1];const r=x.n!=null&&y.n!=null?x.n-y.n:x.n!=null?-1:y.n!=null?1:String(x.t).localeCompare(String(y.t),'es');return r*o.d;});
+  rows.forEach(([tr])=>body.appendChild(tr));
 }
 async function cambiarBO(v){
   const nuevo=v==='1';if(nuevo===conBO())return;
@@ -743,7 +758,7 @@ function aplicarFiltros(){
   const act=Object.values(S.flt).some(v=>v);const e=$('flt-n');if(e)e.innerHTML=act?'Mostrando <b>'+n+'</b> de '+t+' claves':'';
 }
 // Columnas fijas: Clave, Descripción, Origen, Proveedor y Estatus quedan visibles al desplazar la tabla a la derecha
-const FIJAS=5;
+const FIJAS=6;
 function fijarColumnas(){
   try{const tb=document.querySelector('#folio .scroll table');if(!tb)return;const hs=tb.tHead?tb.tHead.rows:[];if(hs.length<2)return;
     const h2=hs[hs.length-1];if(h2.cells.length<FIJAS)return;
