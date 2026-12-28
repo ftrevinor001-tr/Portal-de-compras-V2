@@ -845,8 +845,10 @@ async function pintarOTIF(){
   const R=D.res[anio]||(D.res[anio]=OTIF.calcular(D.base,D.lin,D.ltClave,{anio,manual:D.man,fuera:D.fuera}));
   if(!R._enr){R._enr=1;const SD='(sin dato)';R.lineas.forEach(x=>{const e=x.clave==null?null:D.ec.get(x.clave),c=x.clave==null?null:S.byClave.get(x.clave);
     x.comp=(e&&e.comp)||(c&&c.comp)||x.comprador||SD;x.grupo=(e&&e.g)||(c&&c.g)||SD;x.sub=(e&&e.sg)||SD;x.ssub=(e&&e.ssg)||SD;});}
-  const LF=filtrar(R.lineas,O2F);
-  S.ot2r={...R,lineas:LF,provs:OTIF.agrupar(LF,R.mesesN)};
+  // Las partidas solo se vuelven a filtrar y agrupar si cambian el año o los filtros de casillas; la búsqueda de proveedor,
+  // «Medición» y «Solo sin lead time» solo filtran la lista de proveedores (antes cada letra re-filtraba ~78 mil partidas y trababa Chrome).
+  const sig=anio+'|'+O2F.map(([id])=>id+':'+[...MS.sel(id)].sort().join(',')).join('|')+'|'+(D.res[anio]?1:0);
+  if(!S.ot2r||S.ot2r._sig!==sig||S.ot2r._R!==R){const LF=filtrar(R.lineas,O2F);S.ot2r={...R,lineas:LF,provs:OTIF.agrupar(LF,R.mesesN),_sig:sig,_R:R};S.o2detSig=null;}
   $('o2-act').textContent=D.base.actualizado?'Base al '+new Date(D.base.actualizado).toLocaleDateString('es-MX'):'';
   const q=P.norm($('o2-q').value),tipo=$('o2-tipo').value,sinlt=$('o2-sinlt').checked;
   const RF=S.ot2r,provs=RF.provs.filter(p=>(!q||P.norm(p.proveedor).includes(q))&&(!tipo||p.tipo===tipo)&&(!sinlt||!p.lead));
@@ -875,10 +877,10 @@ async function pintarOTIF(){
     +(anu.slice(0,S.o2lim||300).map(p=>'<tr><td>'+provLk(p)+'</td><td class="num">'+ltCelda(p)+'</td><td class="num">'+p.meses_con_oc+'</td><td class="num">'+fmtN(p.ocs)+'</td><td class="num">'+fmtN(p.tot.cal)+'</td><td class="num">'+fmtN(p.tot.ok)+'</td><td class="num">'+fmtN(p.tot.no)+'</td><td class="num">'+fmtN(p.tot.pend)+'</td>'
       +'<td class="num">'+o2pct(p.on_time)+'</td><td class="num">'+o2pct(p.in_full)+'</td><td class="num" style="font-weight:700;'+o2col(p.otif)+'">'+o2pct(p.otif)+'</td></tr>').join('')||'<tr><td class="empty" colspan="11">Sin proveedores con este filtro.</td></tr>')
     +(anu.length>(S.o2lim||300)?'<tr><td colspan="11"><button class="btn" onclick="S.o2lim=(S.o2lim||300)+300;pintarOTIF()">Mostrar 300 más ('+fmtN(S.o2lim||300)+' de '+fmtN(anu.length)+')</button></td></tr>':'')+'</tbody>';
-  if(S.o2prov)verLineasOTIF(encodeURIComponent(S.o2prov),true);
+  if(S.o2prov&&S.o2detSig!==S.o2prov+'|'+S.ot2r._sig)verLineasOTIF(encodeURIComponent(S.o2prov),true);
 }
 function verLineasOTIF(pe,quedar){
-  const prov=decodeURIComponent(pe);S.o2prov=prov;const R=S.ot2r;if(!R)return;
+  const prov=decodeURIComponent(pe);S.o2prov=prov;const R=S.ot2r;if(!R)return;S.o2detSig=prov+'|'+R._sig;
   const ls=R.lineas.filter(x=>x.proveedor===prov).sort((a,b)=>(a.ok-b.ok)||(a.fecha_oc<b.fecha_oc?1:-1));
   $('o2-det-c').style.display='';$('o2-det-t').innerHTML='Líneas de '+esc(prov)+' <a class="lk sm" onclick="S.o2prov=null;$(\'o2-det-c\').style.display=\'none\'">cerrar</a>';
   const p=R.provs.find(x=>x.proveedor===prov)||{};$('o2-det-s').textContent=(p.tipo||'')+' · lead time '+(p.lead?p.lead+' días':'sin dato')+' · '+fmtN(ls.length)+' líneas';
