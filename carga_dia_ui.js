@@ -68,6 +68,7 @@
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
     ['sinEntradaCedi','si','Sin entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono)','Con el RP01-07 histórico: una clave que nunca ha tenido entrada al CEDI (solo entregas directas, insumos de implementación o claves nuevas que no han llegado) no cuenta hasta su primera entrada.'],
     ['insumosConPropuesta','si','Insumos sin entrada al CEDI llevan propuesta','Las claves sin ninguna entrada ni OC al CEDI (insumos de producción, implementaciones) quedan fuera de faltantes, riesgo y bono, pero sí llevan propuesta de compra. Las de solo entrega directa y las de OC pedida sin recibir no llevan propuesta.'],
+    ['ventaReal','si','Demanda con la venta real (mayoreo + Mas Ferre)','Encendida: la demanda de las claves que manejan las tiendas es la venta de mayoreo + la venta de Mas Ferre (en unidad mínima) − entregas directas, y a la propuesta se suma lo que les falta a las tiendas para su número base. Las claves LS, las de producción y las que no tienen tiendas siguen con la venta SANVER. Apagada: como hasta ahora.'],
     ['noCuentanConEntrada','lista','Claves que NO cuentan aunque tengan entrada al CEDI','Quedan fuera de faltantes, riesgo y bono (como insumos) pero sí llevan propuesta de compra. Por ejemplo, componentes YY* de producción.'],
     ['cuentanSinEntrada','lista','Claves que sí cuentan aunque no tengan entrada al CEDI','Por ejemplo, claves que se compraron antes de 2023 y siguen vendiéndose de su existencia.'],
     ['edFuente','opc','De dónde salen las entregas directas del mes','RP01-07: las entradas del día con la observación de su OC (RP01-23). Compras_por_ID: el archivo mensual armado, como antes.',[['rp0107','RP01-07 + observación del RP01-23'],['compras','Compras_por_ID (mensual)']]],
@@ -407,6 +408,10 @@
       if(JSON.stringify(C.cfg(fx))!==JSON.stringify(cfg))log.msg('⚠️ Hay cambios en las variables sin guardar: no se aplican. Se usan las guardadas'+(CD.cfgPor&&CD.cfgPor.por?' por '+CD.cfgPor.por:'')+'.','w');
       var X=C.vigentes(cfg,fecha);if(X.length)log.msg('🚫 Exclusiones vigentes: '+X.length+'.');
       var cx=await contexto(log),ctx=cx.ctx;
+      // unidades del RP03-08 de hoy (existencias MF y número base vienen en unidad básica de venta) y regla de venta real
+      if(CD.D.rp0308){var MB=C.mapaBV(CD.D.rp0308.claves);ctx.uBV=new Map(Object.keys(MB.c).map(function(k){return[Number(k),MB.c[k]];}));ctx.ls=new Set(MB.ls);var nU=P.unidadesMFctx(ctx);
+        log.msg('🔁 Unidades: '+F(ctx.uBV.size)+' claves con unidad de venta de varias piezas · existencia MF convertida a unidad mínima en '+F(nU)+' claves · '+F(ctx.ls.size)+' claves LS (solo mayoreo).');}
+      ctx.ventaReal=!!cfg.ventaReal;log.msg(ctx.ventaReal?'🛒 Venta real ENCENDIDA: demanda = mayoreo + Mas Ferre − entregas directas, + lo que les falta a las tiendas para su número base.':'ℹ️ Venta real apagada: la demanda sale de la venta SANVER (como hasta ahora).');
       var vtas=await ventasDelDia(ctx,log);
       var H=await historial(ctx,fecha,log);
       log.msg('🧩 Armando el día '+fecha+' con los reportes…');await pausa();
@@ -459,13 +464,20 @@
       var pex=ctx.primeraEx?new Map(ctx.primeraEx):null;
       primerasExistencias(ctx,filas,fecha);
       var resN=P.calcularDia(fecha,filas,ctx),foto=null,cc=null,cCtl=null;
+      // Comparativo venta real: el mismo día con la regla al revés (encendida ↔ apagada), para ver clave por clave qué cambia
+      var vrCmp=null;try{var vr0=ctx.ventaReal;ctx.ventaReal=!vr0;var resV=P.calcularDia(fecha,filas,ctx);ctx.ventaReal=vr0;
+        var off=vr0?resV:resN,on=vr0?resN:resV,mOn=new Map(on.map(function(r){return[r.c,r];}));vrCmp=[];var nC=0,sO=0,sN=0;
+        off.forEach(function(a){var b=mOn.get(a.c);if(!b)return;var ch=Math.abs((a.D||0)-(b.D||0))>0.01||(a.s||0)!==(b.s||0);sO+=a.s||0;sN+=b.s||0;if(ch)nC++;
+          vrCmp.push({c:a.c,n:a.n,m:a.m,comp:a.comp,rot:a.rot,u:a.u,ex:a.ex,bo:a.bo,lt:a.lt,pm:a.pm,Da:a.D,Db:b.D,sa:a.s,sb:b.s,ea:a.est,eb:b.est,fT:b.fT||0,mfI:b.mfI,mfB:b.mfB,vR:b.vR?1:0,ch:ch,nota:b.nt||''});});
+        log.msg('🛒 Venta real (comparativo): '+F(nC)+' claves cambian de demanda o propuesta · propuesta total '+F(Math.round(sO))+' (SANVER) → '+F(Math.round(sN))+' (venta real). Viene en el Excel de diferencias, hoja «Venta real».');}
+      catch(e){log.msg('⚠️ Comparativo de venta real: '+(e.message||e),'w');}
       if(dias.indexOf(fecha)>=0){try{foto=(await fotoDe(fecha)).claves||[];}catch(e){log.msg('⚠️ No se leyó la foto de producción del '+fecha+': '+(e.message||e),'w');}}
       if(foto){
         cc=C.compararCalculo(resN,foto);
         // Control: el mismo cálculo de prueba con el Detalle que guardó producción. Mide cuánto cambia solo por correrlo hoy.
         if(det.length){ctx.primeraEx=pex;var fp=filasProd(det);primerasExistencias(ctx,fp,fecha);cCtl=C.compararCalculo(P.calcularDia(fecha,fp,ctx),foto);}
       }else log.msg('ℹ️ Producción no tiene cálculo publicado del '+fecha+': se compara solo lo que trae el Detalle.','w');
-      CD.res={canc:H.canc?{lineas:H.canc.lineas,folios:H.canc.folios.size,cant:Math.round(H.canc.cant),lineas0107:H.canc.folios0107}:null,fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:vtas};
+      CD.res={vrCmp:vrCmp,canc:H.canc?{lineas:H.canc.lineas,folios:H.canc.folios.size,cant:Math.round(H.canc.cant),lineas0107:H.canc.folios0107}:null,fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:vtas};
       pintarRes();
       await guardarDia(log);
       if(!PRODUCCION&&$('cd-publicar')&&$('cd-publicar').checked)await publicar(ctx,cx,fecha,resN,wb,fa,log);
@@ -481,7 +493,12 @@
     var emps=['SANVER','MAYOREO','MF'];
     for(var i=0;i<emps.length;i++){var e=emps[i],v=CD.vta[e],o=vtas&&vtas[e];
       if(!v||!o||o.guardado===false||!v.corte){if(v)log.msg('   ⚠️ Ventas '+e+': no se pasan a la venta del mes (revisa el aviso de arriba).','w');continue;}
-      var mes=v.corte.slice(0,7),pc=new Map();v.d.acum.forEach(function(q,k){pc.set(k,(function(){var x={};x[mes]=Math.round(q*10000)/10000;return x;})());});
+      var mes=v.corte.slice(0,7),pc=new Map(),acum=v.d.acum;
+      // Mas Ferre viene en unidad básica de venta (bolsa, paquete…): se pasa a unidad mínima con el RP03-08, renglón por renglón
+      if(e==='MF'&&v.d.suc&&CD.D.rp0308){var U=CD.D.rp0308.claves,nc=0,nd=0;acum=new Map();
+        v.d.suc.forEach(function(x){var r=C.factorMin(U.get(x.clave),x.unidad);if(r.f!==1)nc++;if(!r.ok)nd++;acum.set(x.clave,(acum.get(x.clave)||0)+x.acumulado*r.f);});
+        log.msg('   🔁 Mas Ferre a unidad mínima: '+F(nc)+' renglones convertidos con el factor del RP03-08'+(nd?' · '+F(nd)+' con unidad que no coincide (se tomó la básica de venta)':'')+'.');}
+      acum.forEach(function(q,k){pc.set(k,(function(){var x={};x[mes]=Math.round(q*10000)/10000;return x;})());});
       var ex=await todo(function(){return sb.from('plan_ventas').select('clave,meses').eq('empresa',e).order('clave');});
       var filas=P.mergeVentas(e,ex,{meses:[mes],porClave:pc}),ahora=new Date().toISOString();
       if(filas.length)await enLotes('plan_ventas',filas.map(function(f){return Object.assign({},f,{actualizado_en:ahora});}),log,{onConflict:'empresa,clave'});
@@ -502,6 +519,12 @@
     if(!CD.D.rp0124)return;var f=[...C.foliosFuera(CD.D.rp0124,cfg)];
     var r=await sb.from('plan_config').upsert({id:'entradas_fuera',valor:{folios:f,estatus:cfg.entradasFuera||[],actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
     if(r.error)log.msg('   ⚠️ Entradas canceladas: '+r.error.message,'w');else{P._entFuera=f.length?new Set(f):null;log.msg('   ✓ Entradas canceladas (RP01-24): '+F(f.length)+' folios no cuentan en entradas reales ni OTIF.');}
+  }
+  // Unidades de venta (RP03-08) y claves LS para el Cálculo diario cuando se corre aparte → plan_config 'unidades_bv'
+  async function gUnidadesBV(log){
+    if(!CD.D.rp0308)return;var M=C.mapaBV(CD.D.rp0308.claves);
+    var r=await sb.from('plan_config').upsert({id:'unidades_bv',valor:{c:M.c,ls:M.ls,actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+    log.msg(r.error?'   ⚠️ Unidades de venta: '+r.error.message:'   ✓ Unidades de venta: '+F(Object.keys(M.c).length)+' claves con unidad de venta de varias piezas · '+F(M.ls.length)+' claves LS.',r.error?'w':'');
   }
   // Insumos SIN COMPRA que sí llevan propuesta → plan_config 'sc_con_propuesta' (lo lee el Cálculo diario cuando se corre aparte)
   async function gInsumos(A,log){
@@ -542,6 +565,7 @@
     if(cfg.edFuente!=='compras'&&CD.edMes)await gED(CD.edMes,log);
     await gEntradasFuera(cfg,log);
     await gInsumos(A,log);
+    try{await gUnidadesBV(log);}catch(e){log.msg('   ⚠️ Unidades de venta: '+(e.message||e),'w');}
     if(CD.raw.rp0107)try{await gRecReales(log);}catch(e){log.msg('   ⚠️ Entradas reales: '+(e.message||e),'w');}
     if(CD.raw.rp0308)try{await gUnidades(log);}catch(e){log.msg('   ⚠️ Unidades: '+(e.message||e),'w');}
     var wb=o.wb;if(CD.raw.base)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(CD.raw.base),'Base produccion');
@@ -672,6 +696,9 @@
     if(R.cc&&R.cc.det.length)add('Cálculo distinto',[['Clave','Comprador','Estatus producción','Estatus carga nueva','Propuesta producción','Propuesta carga nueva','Demanda producción','Demanda carga nueva','Existencia producción','Existencia carga nueva','BO producción','BO carga nueva']].concat(R.cc.det.map(function(d){return[d.clave,d.comprador,d.estProd,d.estNueva,d.sugProd,d.sugNueva,d.demProd,d.demNueva,d.exProd,d.exNueva,d.boProd,d.boNueva];})));
     var sc=new Set(R.A.sinCompra);
     add('Detalle armado',[['Clave','Descripción','Marca','Unidad','ABC','Existencia (cálculo)','Existencia (sistema)','Unidad básica de venta','Piezas por unidad de venta','No completa 1 unidad de venta','Grupo','Subgrupo','Sub-sub-grupo','Comprador','Rotación','Por qué esa rotación','T. entrega','Objetivo','BO','Estatus compra','Estatus venta','Fuera de indicadores']].concat(R.A.filas.map(function(r){return[r.clave,r.nombre,r.marca,r.unidad,r.abc,r.ex,r.exSis,r.ubv||'',r.fBV,r.bajoBV?'Sí':'',r.grupo,r.subgrupo,r.subsub,r.comprador,r.rot,r.motivoRot||'',r.te,r.obj,r.bo,r.estC,r.estV,r.sinInd?'Sí':''];})));
+    if(R.vrCmp&&R.vrCmp.length){var r1=function(x){return x==null?'':Math.round(x*100)/100;};
+      add('Venta real',[['Clave','Descripción','Marca','Comprador','Rotación','Unidad','Existencia CEDI','BO CEDI','T. entrega','Objetivo','Demanda SANVER','Demanda venta real','Cambio %','Propuesta SANVER','Propuesta venta real','Diferencia','Estatus SANVER','Estatus venta real','Falta a tiendas para su base (pzs)','Existencia MF (pzs)','Número base MF (pzs)','Aplica venta real','Detalle']]
+        .concat(R.vrCmp.filter(function(x){return x.ch;}).sort(function(a,b){return Math.abs((b.sb||0)-(b.sa||0))-Math.abs((a.sb||0)-(a.sa||0));}).map(function(x){return[x.c,x.n,x.m,x.comp,x.rot,x.u,x.ex,r1(x.bo),x.lt,x.pm,r1(x.Da),r1(x.Db),x.Da>0?Math.round((x.Db/x.Da-1)*1000)/10:'',x.sa,x.sb,(x.sb||0)-(x.sa||0),x.ea,x.eb,x.fT,r1(x.mfI),r1(x.mfB),x.vR?'sí':'no',x.nota];})));}
     XLSX.writeFile(wb,'Carga_del_dia_vs_produccion_'+R.fecha+'.xlsx');
   };
 })();
