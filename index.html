@@ -2985,8 +2985,11 @@ const tgRacha=(r,f)=>{const n=P.diasRacha(r.eD,f);return n==null?'':(r.eDx?n+'+'
 // Faltantes, riesgo, nuevos y resueltos según el portal (estatus del día y del día anterior que guarda el Cálculo diario)
 async function tgDatosPortal(forzar){
   const E=await estadoPortal(forzar),fB=E.fecha,fA=E.fecha_ant||null;await cargarRestrRG();
-  const exc=r=>!TG_EXCL.includes(String(r.comp||'').trim().toUpperCase());
+  // fuera: Producción + claves restringidas / «fuera de indicadores» vigentes (por número de clave)
+  const exc=r=>!TG_EXCL.includes(String(r.comp||'').trim().toUpperCase())&&!(RG_EXC&&RG_EXC.has(String(r.c).trim()));
   const vivas=(E.claves||[]).filter(exc);
+  // Para descontarlas de los totales por día: las excluidas que hoy están en faltante y desde cuándo (racha)
+  const exFalt=(E.claves||[]).filter(r=>r.est==='FALTANTE'&&RG_EXC&&RG_EXC.has(String(r.c).trim())&&!TG_EXCL.includes(String(r.comp||'').trim().toUpperCase())).map(r=>({c:String(r.c),eD:r.eD||null}));
   const sinPrev=!vivas.some(r=>'pE' in r);
   const falt=vivas.filter(r=>r.est==='FALTANTE');
   const dias={},inicio={};falt.forEach(r=>{const cl=String(r.c);dias[cl]=tgRacha(r,fB);inicio[cl]=r.eDx?null:(r.eD||null);});
@@ -2999,7 +3002,7 @@ async function tgDatosPortal(forzar){
     riesgoB:vivas.filter(r=>r.est==='RIESGO').map(r=>({...tgFila(r),_nueva:!sinPrev&&r.pE!=='RIESGO'&&r.pE!=='FALTANTE',_dias:tgRacha(r,fB),
       se:r.se?1:0,nv:r.nv||null,pNv:'pNv' in r?r.pNv:undefined,pE:r.pE,dA:r.dA,fAg:r.fAg,lt:r.lt,oc:tgOcCedi(E.ocs&&E.ocs[r.c],r.lt)})),
     sinPrevNv:!vivas.some(r=>'pNv' in r),rg:rgFilas(E),
-    nA:vivas.filter(r=>r.pE==='FALTANTE').length,nB:falt.length,
+    nA:vivas.filter(r=>r.pE==='FALTANTE').length,nB:falt.length,exFalt,
     comps:[...new Set(vivas.map(r=>String(r.comp||'').trim().toUpperCase()))].filter(Boolean)};
 }
 // Total de faltantes por día según el portal (historial del Cálculo diario), para la tendencia del mensaje
@@ -3014,7 +3017,9 @@ async function tgCargar(forzar){
   try{
     const D=await tgDatosPortal(forzar);
     const [S,tot]=await Promise.all([segLeer(D.faltB.map(r=>String(r.clave).trim()),D.inicio),tgTotalesPortal(D.fB)]);
-    if(tot[D.fB]==null)tot[D.fB]=D.nB;
+    // Quitar de la tendencia las claves excluidas (cada una cuenta en los días de su racha de faltante hasta hoy)
+    (D.exFalt||[]).forEach(x=>{Object.keys(tot).forEach(f=>{if(f<=D.fB&&(!x.eD||f>=x.eD)&&tot[f]>0)tot[f]--;});});
+    tot[D.fB]=D.nB;
     TG={...TG,...D,fA:D.fA||D.fB,seg:S.actual,segErr:S.err,totalByDay:tot,fechas:Object.keys(tot).sort()};
     const cfgH=tgLoad().handles||{};
     const comps=[...new Set([...D.comps,...Object.keys(cfgH)])].filter(Boolean).sort();
