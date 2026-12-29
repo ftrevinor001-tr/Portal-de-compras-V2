@@ -1273,6 +1273,20 @@ P.provAnaliza=s=>P.provValido(s);
 P.R.EST_FUERA=['INSUMO','INSUMO NR','INSUMO R','INSUMO CONSTRUCTORA','REGALOS','SW','SOBREPEDIDO','SOBRE PEDIDO','DESCONTINUADO','DESCONTINUADA','DESABASTO','LIQUIDACION',
   'SERVICIO','NO SOLICITADO','OUTLET','KIT','TEMPORADA','LINEA'];   // 26-dic-2026: Fernando agregó los 7 últimos
 P.estFuera=e=>P.R.EST_FUERA.includes(P.norm(e));
+// 29-dic-2026 (Fernando): claves EXCLUIDAS de los reportes de faltantes (Mi Resumen, Telegram, comparativos de un día a otro,
+// Seguimiento, Riesgo del día): claves restringidas activas (30 días desde que se autorizaron) + «Clave fuera de indicadores y
+// bono» de las Exclusiones puntuales vigentes hoy (desde/hasta). Se compara SOLO por clave (el nombre del comprador puede venir
+// distinto: MARITZA / MARITZA HERNANDEZ). Regresa Set de claves como texto.
+P.clavesExcluidas=(sb,forzar)=>{
+  if(!forzar&&P._ce&&Date.now()-P._ceT<60000)return P._ce;P._ceT=Date.now();
+  P._ce=(async()=>{const S=new Set(),hoy=new Date().toISOString().slice(0,10);
+    try{const{data}=await sb.from('claves_restringidas').select('clave,activa,autorizado_en').eq('activa',true);
+      (data||[]).forEach(x=>{const b=x.autorizado_en?new Date(String(x.autorizado_en).slice(0,10)+'T12:00:00'):null;if(b&&!isNaN(b)&&Math.floor((Date.now()-b.getTime())/864e5)>=30)return;S.add(String(x.clave).trim());});}catch(e){}
+    try{const{data}=await sb.from('lab_carga_config').select('valor').eq('id','cargas').maybeSingle();
+      ((data&&data.valor&&data.valor.exclusiones)||[]).forEach(x=>{if(x&&x.tipo==='indicadores'&&x.valor!=null&&(!x.desde||x.desde<=hoy)&&(!x.hasta||x.hasta>=hoy))S.add(String(x.valor).trim());});}catch(e){}
+    return S;})();
+  return P._ce;
+};
 P.clavesFuera=sb=>{if(P._cf)return P._cf;P._cf=(async()=>{try{const{data}=await sb.from('plan_config').select('valor').eq('id','claves_fuera').maybeSingle();return new Set(((data&&data.valor&&data.valor.claves)||[]).map(Number));}catch(e){return new Set();}})();return P._cf;};
 P.sinFuera=async(sb,rows,campo)=>{const F=await P.clavesFuera(sb);if(!F.size)return rows;campo=campo||'clave';return(rows||[]).filter(r=>!F.has(Number(r[campo])));};
 // Última OC por clave (proveedores válidos): Map clave → {p, f, n (proveedores distintos)}

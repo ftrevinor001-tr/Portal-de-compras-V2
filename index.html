@@ -6,7 +6,7 @@
 <title>Portal de Compras</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261228b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261229a" charset="utf-8"></script>
 <script src="plan_fotos.js?v=20261226a" charset="utf-8"></script>
 <script src="resumen_v2.js?v=20261226a" charset="utf-8"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -1447,7 +1447,8 @@ function resolverComprador(r,compsSet,mapaManual){
 function computarAlarmas(payload,rowsOC,rowsAsig,rowsOtif,mapaManual){
   // Quitar las filas FALTANTE de claves restringidas (no cuentan al comprador)
   const _restr=(window.RESTRINGIDAS_SET||new Set());
-  const detR=(_restr.size?payload.detR.filter(r=>!(String(r.estatus||'').toUpperCase()==='FALTANTE'&&_restr.has(String(r.clave).trim()+'||'+String(r.comprador).trim().toUpperCase()))):payload.detR), ufd=payload.detF, uf=ufd[ufd.length-1], primera=ufd[0];
+  const _exc=(window.EXCL_CLAVES||new Set());
+  const detR=(_restr.size||_exc.size?payload.detR.filter(r=>!(String(r.estatus||'').toUpperCase()==='FALTANTE'&&(_exc.has(String(r.clave).trim())||_restr.has(String(r.clave).trim()+'||'+String(r.comprador).trim().toUpperCase())))):payload.detR), ufd=payload.detF, uf=ufd[ufd.length-1], primera=ufd[0];
   const mes=uf.slice(0,7);
   const hoyISO=uf;
   // referencia para "nuevos": el día inmediato anterior disponible
@@ -1778,7 +1779,10 @@ async function restringidasVigentes(){
   const rr=await sb.from('claves_restringidas').select('clave,comprador,activa,autorizado_en').eq('activa',true);
   if(rr.error||!rr.data)return new Set();
   const vig=rr.data.filter(x=>{if(!x.autorizado_en)return true;const b=new Date(String(x.autorizado_en).slice(0,10)+'T12:00:00');return isNaN(b)?true:Math.floor((Date.now()-b.getTime())/864e5)<30;});
-  return new Set(vig.map(x=>String(x.clave).trim()+'||'+String(x.comprador).trim().toUpperCase()));
+  const S=new Set(vig.map(x=>String(x.clave).trim()+'||'+String(x.comprador).trim().toUpperCase()));
+  // + por clave (cualquier comprador): restringidas y «Clave fuera de indicadores y bono» vigentes
+  try{(await P.clavesExcluidas(sb)).forEach(k=>S.add(k+'||*'));}catch(e){}
+  return S;
 }
 // Meses de inventario vs objetivo con la regla nueva (misma estructura que buildData, más límite y meses con BO)
 function sobreInvRegla(detR){
@@ -1805,7 +1809,7 @@ function sobreInvRegla(detR){
 // Descuenta las claves restringidas vigentes en faltante y recalcula la serie
 async function sinRestringidas(payload,rawUse,rawDUse,nombre,restr){
   if(!restr.size)return{p:payload,n:0};
-  const esR=r=>String(r['Clasificacion_estatus de inventario']||'').trim().toUpperCase()==='FALTANTE'&&restr.has(String(r['Clave']).trim()+'||'+String(r['COMPRADOR']||'').trim().toUpperCase());
+  const esR=r=>String(r['Clasificacion_estatus de inventario']||'').trim().toUpperCase()==='FALTANTE'&&(restr.has(String(r['Clave']).trim()+'||*')||restr.has(String(r['Clave']).trim()+'||'+String(r['COMPRADOR']||'').trim().toUpperCase()));
   const rawD2=rawDUse.filter(r=>!esR(r));
   if(rawD2.length===rawDUse.length)return{p:payload,n:0};
   const dias=new Set(rawD2.map(r=>pD(String(r['Fecha']||''))).filter(Boolean));
@@ -2267,6 +2271,8 @@ async function procesarExcel(file,opts){
         window.RESTRINGIDAS_SET=new Set(vig.map(x=>String(x.clave).trim()+'||'+String(x.comprador).trim().toUpperCase()));
         log('🚫 '+vig.length+' claves restringidas vigentes aplicadas'+(rr.data.length>vig.length?` (${rr.data.length-vig.length} expiradas ya cuentan)`:'')+'.');}
     }catch(e){}
+    // Por clave (restringidas + «Clave fuera de indicadores y bono» vigentes), sin depender de cómo venga escrito el comprador
+    try{window.EXCL_CLAVES=await P.clavesExcluidas(sb,true);if(window.EXCL_CLAVES.size)log('🚫 '+window.EXCL_CLAVES.size+' claves excluidas (restringidas y fuera de indicadores) no cuentan en faltantes de Mi Resumen, Telegram ni comparativos.');}catch(e){window.EXCL_CLAVES=new Set();}
     const res=computarAlarmas(payload,rowsOC,rowsAsig,rowsOtif,mapaManual);
     const pend=window.__OCS_PEND||[];
     const canc=rowsOC.filter(r=>esCancelada(r)).length;
@@ -2282,8 +2288,12 @@ async function procesarExcel(file,opts){
       if(ins.error)throw new Error('insertando alarmas: '+ins.error.message);
     }
     log('☁️ Publicando resumen de evolución…');
+    // Series de Mi Resumen sin las claves excluidas (restringidas / fuera de indicadores)
+    const _tb={...payload.totalByDay},_cb={};Object.keys(payload.compByDay||{}).forEach(c=>_cb[c]={...payload.compByDay[c]});
+    if(window.EXCL_CLAVES&&window.EXCL_CLAVES.size){const vistos=new Set();(payload.detR||[]).forEach(r=>{if(String(r.estatus||'').toUpperCase()!=='FALTANTE'||!window.EXCL_CLAVES.has(String(r.clave).trim()))return;
+      const k=r.fecha+'|'+r.clave;if(vistos.has(k))return;vistos.add(k);if(_tb[r.fecha])_tb[r.fecha]=Math.max(0,_tb[r.fecha]-1);if(_cb[r.comprador]&&_cb[r.comprador][r.fecha])_cb[r.comprador][r.fecha]=Math.max(0,_cb[r.comprador][r.fecha]-1);});}
     const resumenPayload={fechas:payload.fechas,meses:[...new Set(payload.fechas.map(f=>f.slice(0,7)))].sort(),uf:payload.uf,
-      compradores:payload.compradores,totalByDay:payload.totalByDay,compByDay:payload.compByDay};
+      compradores:payload.compradores,totalByDay:_tb,compByDay:_cb};
     const dr=await sb.from('datasets').upsert({clave:'resumen',payload:resumenPayload,actualizado_por:usuarioActual||'admin'});
     if(dr.error)throw new Error('dataset resumen: '+dr.error.message);
     RES.alarmas=null; // forzar recarga de Mi Resumen
@@ -2908,10 +2918,12 @@ async function tgDatos(fA,fB){
   // Día A y Día B por separado, con orden estable para que la paginación no salte filas
   const leerDia=f=>tgPaginar(()=>sb.from('detalle_diario').select(cols).eq('fecha',f).ilike('estatus','faltante').order('clave',{ascending:true}));
   const leerRiesgo=f=>tgPaginar(()=>sb.from('detalle_diario').select(colsR).eq('fecha',f).ilike('estatus','riesgo').order('clave',{ascending:true}));
-  const [rowsA,rowsB,rsgA,rsgB,histR]=await Promise.all([
+  const EXC=await P.clavesExcluidas(sb);const fx=a=>a.filter(r=>!EXC.has(String(r.clave).trim()));
+  let [rowsA,rowsB,rsgA,rsgB,histR]=await Promise.all([
     leerDia(fA),leerDia(fB),leerRiesgo(fA),leerRiesgo(fB),
     tgPaginar(()=>sb.from('detalle_diario').select('fecha,clave,comprador').ilike('estatus','riesgo').gte('fecha',desde).lt('fecha',fB).order('fecha',{ascending:true}).order('clave',{ascending:true}))
   ]);
+  rowsA=fx(rowsA);rowsB=fx(rowsB);rsgA=fx(rsgA);rsgB=fx(rsgB);histR=fx(histR);
   // ── RIESGO: nuevas (en B y no en A) y días en racha de riesgo hasta B ──
   const rsgBf=rsgB.filter(r=>!TG_EXCL.includes(tgComp(r)));
   const setRsgA=new Set(rsgA.filter(r=>!TG_EXCL.includes(tgComp(r))).map(r=>String(r.clave).trim()));
@@ -2922,7 +2934,7 @@ async function tgDatos(fA,fB){
     const n=Math.round((new Date(fB+'T12:00:00')-new Date(fechasHastaR[i]+'T12:00:00'))/864e5)+1;
     diasRsg[cl]=(i===0&&fechasHastaR.length>1)?n+'+':n;});
   const riesgoB=rsgBf.map(r=>({...r,_nueva:!setRsgA.has(String(r.clave).trim()),_dias:diasRsg[String(r.clave).trim()],_bo:+r.back_order||0}));
-  const hist=await tgPaginar(()=>sb.from('detalle_diario').select('fecha,clave,comprador').ilike('estatus','faltante').gte('fecha',desde).lt('fecha',fA).order('fecha',{ascending:true}).order('clave',{ascending:true}));
+  const hist=fx(await tgPaginar(()=>sb.from('detalle_diario').select('fecha,clave,comprador').ilike('estatus','faltante').gte('fecha',desde).lt('fecha',fA).order('fecha',{ascending:true}).order('clave',{ascending:true})));
   const falt=[...hist,...rowsA,...rowsB].filter(r=>!TG_EXCL.includes(tgComp(r)));
   const porFecha={};falt.forEach(r=>{const f=String(r.fecha).slice(0,10);(porFecha[f]=porFecha[f]||new Map()).set(String(r.clave).trim(),r);});
   const mA=porFecha[fA]||new Map(),mB=porFecha[fB]||new Map();
@@ -3254,9 +3266,10 @@ function rgEntro(r,sinPrevNv){if(r.pE==null||r.pE==='FALTANTE')return false;if(r
 // Filas de riesgo con su situación de OC: SIN_OC · ATRASADA (su llegada estimada ya pasó) · TARDE (llega después de que se acabe) · A_TIEMPO
 // Claves restringidas vigentes (Admin → Claves restringidas): no salen en el riesgo de Telegram ni en Riesgo del día
 let RG_RESTR=null;
-async function cargarRestrRG(){try{RG_RESTR=await restringidasVigentes();}catch(e){RG_RESTR=null;}}
-function rgEsRestr(r){if(!RG_RESTR||!RG_RESTR.size)return false;const k=String(r.c).trim(),cp=String(r.comp||'').trim().toUpperCase();
-  for(const x of RG_RESTR){const i=x.indexOf('||');if(x.slice(0,i)!==k)continue;const c=x.slice(i+2);if(!c||c===cp||(P.mismoComp&&P.mismoComp(c,cp)))return true;}return false;}
+let RG_EXC=null;
+async function cargarRestrRG(){try{RG_RESTR=await restringidasVigentes();}catch(e){RG_RESTR=null;}try{RG_EXC=await P.clavesExcluidas(sb);}catch(e){RG_EXC=null;}}
+function rgEsRestr(r){if(RG_EXC&&RG_EXC.has(String(r.c).trim()))return true;if(!RG_RESTR||!RG_RESTR.size)return false;const k=String(r.c).trim(),cp=String(r.comp||'').trim().toUpperCase();
+  for(const x of RG_RESTR){const i=x.indexOf('||');if(x.slice(0,i)!==k)continue;const c=x.slice(i+2);if(!c||c==='*'||c===cp||(P.mismoComp&&P.mismoComp(c,cp)))return true;}return false;}
 function rgFilas(E,conBO){
   const viv0=(conBO?P.aplicarBO(E.claves||[],true,E.fecha):(E.claves||[])).filter(r=>!r.pr&&!TG_EXCL.includes(String(r.comp||'').trim().toUpperCase()));
   const viv=viv0.filter(r=>!rgEsRestr(r)),nRestr=viv0.filter(r=>r.est==='RIESGO').length-viv.filter(r=>r.est==='RIESGO').length;
@@ -3432,6 +3445,7 @@ async function segLeer(claves,inicio){
 async function segDatos(fB){
   const d0=new Date(fB+'T12:00:00');d0.setDate(d0.getDate()-60);const desde=d0.toISOString().slice(0,10);
   const faltB=(await tgPaginar(()=>sb.from('detalle_diario').select('fecha,clave,nombre,marca,comprador,rotacion,estatus').eq('fecha',fB).ilike('estatus','faltante').order('clave',{ascending:true}))).filter(r=>!TG_EXCL.includes(tgComp(r)));
+  {const EXC=await P.clavesExcluidas(sb);for(let i=faltB.length-1;i>=0;i--)if(EXC.has(String(faltB[i].clave).trim()))faltB.splice(i,1);}   // sin claves excluidas
   const claves=[...new Set(faltB.map(r=>String(r.clave).trim()))];
   const fechasHasta=TG.fechas.filter(f=>f>=desde&&f<=fB),previas=fechasHasta.filter(f=>f<fB);
   // Historial de faltante solo de esas claves, en tramos de 10 días y lotes de 150 claves, todo en paralelo
