@@ -78,20 +78,33 @@
   .res-head select{padding:8px 12px;border:1.5px solid #d7dce6;border-radius:9px;font-size:13px;background:#fff}
   .mes-chip{padding:6px 12px;border-radius:16px;border:1.5px solid #d7dce6;background:#fff;font-size:12px;cursor:pointer;color:#334155;user-select:none}
   .mes-chip.on{background:#1c4587;border-color:#1c4587;color:#fff}
-  .kpi-grid{max-width:1600px;margin:0 auto 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px}
-  .kpi{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 1px 6px rgba(15,23,42,.06);border-left:4px solid #d7dce6;cursor:pointer;transition:transform .12s}
+  .kpi-grid{max-width:1600px;margin:0 auto 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
+  .kpi{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 6px rgba(15,23,42,.06);border-left:4px solid #d7dce6;cursor:pointer;transition:transform .12s}
   .kpi:hover{transform:translateY(-2px)}
-  .kpi .n{font-size:24px;font-weight:800;color:#1a2035}
-  .kpi .t{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin-top:3px}
+  .kpi .n{font-size:21px;font-weight:800;color:#1a2035}
+  .kpi .t{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin-top:2px;line-height:1.25}
   .kpi.s-alta{border-left-color:#c0392b}.kpi.s-media{border-left-color:#b8860b}.kpi.s-baja{border-left-color:#2a7d8c}.kpi.s-ok{border-left-color:#4a7c59}
-  .res-grid{max-width:1600px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .res-grid{max-width:1600px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .res-grid>.res-card{min-width:0}
+  .res-card.full{grid-column:1/-1}
+  .res-card .info{font-size:11px;color:#64748b;margin:-2px 0 8px}
+  .res-card .info summary{cursor:pointer;color:#475569;list-style:none;display:inline}
+  .res-card .info summary::-webkit-details-marker{display:none}
+  .res-card .info[open] summary{margin-bottom:4px;display:block}
+  .res-more{margin-top:6px;font-size:11.5px;color:#1c4587;background:#eef3fb;border:1px solid #d6e2f5;border-radius:8px;padding:3px 10px;cursor:pointer}
+  .c27{display:inline-block;margin-left:5px;font-size:10px;font-weight:700;padding:0 5px;border-radius:7px;line-height:15px;vertical-align:1px}
+  .c27.up{background:#e7f6ec;color:#166534}.c27.dn{background:#fdf0e3;color:#9a3412}
+  .c27bar{max-width:1600px;margin:0 auto 14px;background:#fff;border-radius:12px;box-shadow:0 1px 6px rgba(15,23,42,.06);border-left:4px solid #6a4bb3;padding:10px 16px;font-size:12.5px;color:#334155}
+  .c27bar summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .c27bar summary::-webkit-details-marker{display:none}
+  .c27bar .ch{border-radius:12px;padding:2px 10px;font-size:12px}
   @media(max-width:900px){.res-grid{grid-template-columns:1fr}}
   .res-card{background:#fff;border-radius:12px;padding:16px 18px;box-shadow:0 1px 6px rgba(15,23,42,.06)}
   .res-card h3{font-size:13px;color:#1a2035;margin-bottom:8px;display:flex;align-items:center;gap:8px}
   .badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:11px;color:#fff}
   .b-alta{background:#c0392b}.b-media{background:#b8860b}.b-baja{background:#2a7d8c}.b-ok{background:#4a7c59}
   .res-card .full{grid-column:1/-1}
-  .alist{max-height:250px;overflow:auto;font-size:12px}
+  .alist{max-height:300px;overflow:auto;font-size:12px}
   .alist table{width:100%;border-collapse:collapse}
   .alist th{position:sticky;top:0;background:#f8fafc;color:#475569;text-align:left;padding:5px 8px;font-size:11px;border-bottom:1.5px solid #e2e8f0}
   .alist td{padding:4px 8px;border-bottom:1px solid #f1f5f9;color:#1e293b}
@@ -692,35 +705,38 @@ function filas27(comp){
   const est=new Map(((RES.v2&&RES.v2.claves)||[]).map(r=>[String(r.c),r]));
   const out=[];C.m.forEach((x,k)=>{const e=est.get(k);const cp=(e&&e.comp)||x.comp||'';
     if(comp&&comp!=='GENERAL'&&!mismoComprador(comp,cp))return;
-    out.push({Clave:k,'Descripción':(e&&e.n)||x.desc||'',Marca:(e&&e.m)||'',Comprador:cp,'Actual':x.rot+(x.abc?' ('+x.abc+')':''),'2027':x.rot27+(x.abc27?' ('+x.abc27+')':''),
-      'Cambio':x.dir>0?'▲ SUBE':x.dir<0?'▼ BAJA':x.rot!==x.rot27?'• CAMBIA':'• SOLO ABC','Estatus hoy':(e&&e.est)||'',_d:x.dir,_r:x.rot!==x.rot27});});
-  return out.sort((a,b)=>(a.Cambio<b.Cambio?-1:a.Cambio>b.Cambio?1:0)||String(a.Clave).localeCompare(String(b.Clave),undefined,{numeric:true}));
+    out.push({Clave:k,'Descripción':(e&&e.n)||x.desc||'',Marca:(e&&e.m)||'',Comprador:cp,'Hoy':x.rot+(x.abc?' ('+x.abc+')':''),'Queda en 2027':x.rot27+(x.abc27?' ('+x.abc27+')':''),
+      'Cambio':x.dir>0?'▲ SUBE':x.dir<0?'▼ BAJA':x.rot!==x.rot27?'• '+x.rot+' → '+x.rot27:'• SOLO LETRA ABC','Estatus hoy':(e&&e.est)||'',_d:x.dir,_r:x.rot!==x.rot27,_o:x.dir>0?0:x.dir<0?1:x.rot!==x.rot27?2:3});});
+  return out.sort((a,b)=>a._o-b._o||String(a.Clave).localeCompare(String(b.Clave),undefined,{numeric:true}));
 }
 function card27(comp){
   const C=RES.c27;if(!C||!C.on)return'';
   const F=filas27(comp);const cnt=a=>({n:a.filter(r=>r._r).length,up:a.filter(r=>r._d>0).length,dn:a.filter(r=>r._d<0).length,abc:a.filter(r=>!r._r).length,
     fal:a.filter(r=>r._r&&r['Estatus hoy']==='FALTANTE').length,rsg:a.filter(r=>r._r&&r['Estatus hoy']==='RIESGO').length});
   const t=cnt(F);
-  let body=`<p style="font-size:12.5px;color:#334155;margin:0 0 8px">Pronto se actualiza la clasificación de las claves resurtibles. <b>Mientras no se libere al 100%, el bono, los faltantes, el riesgo y las alarmas se miden con la clasificación actual.</b> En las tablas de Mi Resumen la columna <b>«Clasif. 2027»</b> marca las claves que cambian (▲ sube · ▼ baja · • solo cambia la letra ABC).</p>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px">
-      <span style="background:#eef2ff;border-radius:12px;padding:4px 12px"><b>${t.n}</b> cambian de rotación</span>
-      <span style="background:#e7f6ec;color:#166534;border-radius:12px;padding:4px 12px">▲ <b>${t.up}</b> suben</span>
-      <span style="background:#fdf0e3;color:#9a3412;border-radius:12px;padding:4px 12px">▼ <b>${t.dn}</b> bajan</span>
-      <span style="background:#f1f5f9;border-radius:12px;padding:4px 12px"><b>${t.abc}</b> solo cambia la letra ABC</span>
-      <span style="background:#fde8e8;color:#991b1b;border-radius:12px;padding:4px 12px">de las que cambian, hoy <b>${t.fal}</b> en faltante y <b>${t.rsg}</b> en riesgo</span>
-      <button onclick="excel27()" style="margin-left:auto;padding:4px 12px;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer">⬇️ Excel</button></div>`;
+  const abierto=RES.c27open?' open':'';
+  let body=`<details class="c27bar"${abierto} ontoggle="RES.c27open=this.open"><summary><b>🔄 Clasificación 2027 (aviso)</b>
+      <span class="ch" style="background:#eef2ff">${comp==='GENERAL'?'':'a '+comp+' le '}cambian <b>${t.n}</b> claves de rotación</span>
+      <span class="ch" style="background:#e7f6ec;color:#166534">▲ <b>${t.up}</b> suben</span>
+      <span class="ch" style="background:#fdf0e3;color:#9a3412">▼ <b>${t.dn}</b> bajan</span>
+      <span class="ch" style="background:#fde8e8;color:#991b1b">hoy <b>${t.fal}</b> en faltante · <b>${t.rsg}</b> en riesgo</span>
+      <span style="color:#64748b;font-size:11.5px">El bono sigue con la actual.</span>
+      <span style="margin-left:auto;color:#1c4587;font-size:12px">${RES.c27open?'▲ Ocultar':'▼ Ver claves'}</span>
+      <button onclick="event.preventDefault();event.stopPropagation();excel27()" style="padding:3px 10px;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer">⬇️ Excel</button></summary>
+      <div style="margin-top:8px"><p style="font-size:11.5px;color:#64748b;margin:0 0 6px">Mientras no se libere al 100%, el bono, faltantes, riesgo y alarmas se miden con la clasificación actual. En las tablas, la marca junto a la clave (<span class="c27 up">▲ ALTA</span> <span class="c27 dn">▼ MEDI</span>) dice cómo quedará en 2027. Además ${t.abc} claves solo cambian la letra ABC (vienen en el Excel).</p>`;
   if(comp==='GENERAL'){
     const comps=[...new Set(F.map(r=>r.Comprador).filter(Boolean))].sort();
     const items=comps.map(c=>{const x=cnt(F.filter(r=>r.Comprador===c));return{Comprador:c,'Cambian':x.n,'▲ Suben':x.up,'▼ Bajan':x.dn,'Solo ABC':x.abc,'Hoy en faltante':x.fal,'Hoy en riesgo':x.rsg};}).filter(r=>r.Cambian||r['Solo ABC']);
-    body+='<div class="alist">'+tablaHTML('C27G',Object.keys(items[0]||{Comprador:''}),items)+'</div>';
+    body+='<div class="alist" style="max-width:820px">'+tablaHTML('C27G',Object.keys(items[0]||{Comprador:''}),items)+'</div>';
   }else{
-    const items=F.slice(0,400).map(({_d,_r,Comprador,...r})=>r);
+    const items=F.slice(0,400).map(({_d,_r,_o,Comprador,...r})=>r);
     body+=items.length?'<div class="alist">'+tablaHTML('C27',Object.keys(items[0]),items)+'</div>'+(F.length>400?`<p style="font-size:11px;color:#94a3b8;margin-top:6px">Mostrando 400 de ${F.length}. Todas están en el Excel.</p>`:''):'<p style="font-size:12px;color:#64748b">A este comprador no le cambia ninguna clave. ✅</p>';
   }
-  return `<div class="res-card full" id="card-C27"><h3>🔄 Clasificación 2027 · aviso <span class="badge b-baja">${t.n+t.abc}</span> <span style="margin-left:auto;font-size:10px;color:#94a3b8">Archivo de tiempos${C.actualizado?' · '+String(C.actualizado).slice(0,10).split('-').reverse().join('/'):''}</span></h3>${body}</div>`;
+  body+='</div></details>';
+  return body;
 }
 function excel27(){
-  const comp=document.getElementById('res-comp').value,F=filas27(comp).map(({_d,_r,...r})=>r);
+  const comp=document.getElementById('res-comp').value,F=filas27(comp).map(({_d,_r,_o,...r})=>r);
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(F);ws['!cols']=[{wch:8},{wch:42},{wch:14},{wch:20},{wch:20},{wch:20},{wch:11},{wch:12}];
   XLSX.utils.book_append_sheet(wb,ws,'Clasificación 2027');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Clasificación 2027 (aviso)'],['Actual = la que usa hoy el portal (bono, faltantes, riesgo y alarmas).'],['2027 = la nueva; se vuelve oficial cuando Admin cambie la variable «Clasificación oficial» a 2027.'],['▲ SUBE / ▼ BAJA = cambia la rotación · • SOLO ABC = misma rotación, cambia la letra.'],['Estatus hoy = estatus de la clave en el último cálculo del portal.']]),'Notas');
@@ -795,8 +811,11 @@ const fmtMXN=v=>'$'+(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maxim
 // Mi Resumen: toda tabla con Clave lleva la Marca (oct-2026). Si el renglón no la trae, se toma del cálculo del portal.
 function conMarca(items){return con27(conMarca0(items));}
 // Columna «Clasif. 2027» (solo mientras la 2027 es aviso): vacía si la clave no cambia
-function con27(items){if(!RES.c27||!RES.c27.on||!items||!items.length||!('Clave' in items[0])||('Clasif. 2027' in items[0]))return items||[];
-  return items.map(it=>({...it,'Clasif. 2027':P.txt27(RES.c27,it.Clave)}));}
+// Marca 2027 junto a la clave (solo si cambia la rotación): ▲ sube / ▼ baja, con el detalle al pasar el cursor
+function con27(items){if(!RES.c27||!RES.c27.on||!items||!items.length||!('Clave' in items[0]))return items||[];
+  return items.map(it=>{const x=RES.c27.m.get(String(it.Clave).trim());if(!x||x.rot===x.rot27)return it;
+    const cl=x.dir>0?'up':x.dir<0?'dn':'',fl=x.dir>0?'▲':x.dir<0?'▼':'•';
+    return{...it,Clave:`${it.Clave}<span class="c27 ${cl}" title="Clasificación 2027: ${x.rot27} (hoy ${x.rot})">${fl} ${x.rot27.slice(0,4)}</span>`};});}
 function conMarca0(items){
   if(!items||!items.length||!('Clave' in items[0])||('Marca' in items[0]))return items||[];
   const mp=RES._marcas||(RES._marcas=new Map(((RES.v2&&RES.v2.claves)||[]).map(r=>[String(r.c),r.m||''])));
@@ -805,10 +824,13 @@ function conMarca0(items){
 }
 function renderResumen(){
   if(!RES.alarmas)return;
+  Object.values(TBL).forEach(x=>{x.todas=false;});
   const comp=document.getElementById('res-comp').value;
   document.getElementById('res-title').textContent=comp==='GENERAL'?'🏠 Resumen General':'🏠 Resumen de '+comp;
   const uf=RES.resumen?RES.resumen.uf:'';
   const orden=['FALTANTES','FALTANTE_NUEVO','RIESGO','PROLONGADO','OC_3_MESES','OC_SIN_APLICAR','PEDIDO_PROPUESTO','SOBREINVENTARIO','TARGET','OTIF'];
+  // Tarjetas: las de tablas anchas ocupan todo el renglón; el resto va en pares
+  const ordenCards=['FALTANTES','FALTANTE_NUEVO','PROLONGADO','RIESGO','PEDIDO_PROPUESTO','OC_3_MESES','OC_SIN_APLICAR','SOBREINVENTARIO','OTIF','TARGET'];
   // KPIs
   let kpis='';
   orden.forEach(t=>{const a=alarmaDe(comp,t);const T=TIPOS[t];
@@ -821,7 +843,7 @@ function renderResumen(){
   if(RES.resumen&&RES.resumen.fechas){chartHtml=`<div class="res-card full" id="card-chart"><h3>📈 Evolución de faltantes · ${[...RES.mesesSel].sort().map(fmtMes).join(' + ')}</h3><div class="chartbox"><canvas id="res-chart"></canvas></div></div>`;}
   // Tarjetas con detalle
   let cards='';
-  orden.forEach(t=>{const a=alarmaDe(comp,t);if(!a)return;const T=TIPOS[t];const d=a.datos||{};
+  ordenCards.forEach(t=>{const a=alarmaDe(comp,t);if(!a)return;const T=TIPOS[t];const d=a.datos||{};
     let body='';
     if(t==='TARGET'||t==='OTIF'){
       body=d.texto?`<p style="font-size:13px;color:#334155">${d.texto}</p>`:`<p style="font-size:13px;color:#334155">${d.ocsOk||0} de ${d.total||0} órdenes de compra cumplen Target (<b>${d.pct!=null?d.pct+'%':'—'}</b>).</p>`;
@@ -842,13 +864,13 @@ function renderResumen(){
         if(d.total>items.length)body+=`<p style="font-size:11px;color:#94a3b8;margin-top:6px">Mostrando ${items.length} de ${d.total}. El detalle completo está en el dashboard ${T.dash}.</p>`;
       }
     }
-    cards+=`<div class="res-card" id="card-${t}"><h3>${T.icon} ${T.t} <span class="badge b-${T.sev}">${d.total!=null?d.total:''}</span> <span style="margin-left:auto;font-size:10px;color:#94a3b8">${T.dash}</span></h3>${a.descripcion?`<p style="font-size:11px;color:#64748b;margin-bottom:8px">${a.descripcion}</p>`:''}${body}</div>`;
+    cards+=`<div class="res-card${ANCHAS.includes(t)?' full':''}" id="card-${t}"><h3>${T.icon} ${T.t} <span class="badge b-${T.sev}">${d.total!=null?d.total:''}</span> <span style="margin-left:auto;font-size:10px;color:#94a3b8">${T.dash}</span></h3>${a.descripcion?`<details class="info"><summary>ℹ️ Cómo se calcula</summary>${a.descripcion}</details>`:''}${body}</div>`;
   });
   document.getElementById('res-content').innerHTML=
     `<div class="kpi-grid">${kpis}</div>`+
     `<p style="max-width:1600px;margin:0 auto 12px;font-size:11px;color:#94a3b8">Al corte del ${uf?uf.split('-').reverse().join('/'):'último Excel cargado'}${RES.v2&&RES.v2.fecha?' · cálculo del portal al '+RES.v2.fecha.split('-').reverse().join('/'):''} · leído a las ${RES.t?new Date(RES.t).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):'—'} · las alarmas reflejan el estado actual; el filtro de meses aplica a la gráfica de evolución.</p>`+
     (RES.v2&&RES.v2.fecha&&uf&&RES.v2.fecha>uf?`<div style="max-width:1600px;margin:-4px auto 12px;padding:10px 14px;border-radius:10px;background:#fdf3d8;border:1px solid #f0d58a;color:#7c4a03;font-size:12.5px">⚠️ <b>Faltantes, faltantes nuevos, prolongados y OCs</b> están al <b>${uf.split('-').reverse().join('/')}</b>, pero el cálculo del portal ya va al <b>${RES.v2.fecha.split('-').reverse().join('/')}</b> (riesgo, sobre inventario, pedidos propuestos, Target y OTIF). Para ponerlos al día carga el Excel del día con <b>📂 Cargar Excel (Admin)</b> (no solo en Cálculo diario) y revisa que la carga termine con «🎉 LISTO».</div>`:'')+
-    `<div class="res-grid">${card27(comp)}${chartHtml}${cards}</div>`;
+    card27(comp)+`<div class="res-grid">${chartHtml}${cards}</div>`;
   pintarChart(comp);
 }
 // Construye el HTML de la gráfica de incidencias por comprador y la tabla del comprador seleccionado
@@ -910,11 +932,11 @@ function pintarChart(comp){
 const TBL={};   // estado de orden y anchos por tabla
 function esNumerica(v){
   if(typeof v==='number')return true;
-  const s=String(v==null?'':v).trim().replace(/[$%,\s]/g,'');
+  const s=String(v==null?'':v).replace(/<[^>]*>.*$/,'').trim().replace(/[$%,\s]/g,'');
   return s!==''&&!isNaN(parseFloat(s))&&isFinite(s);
 }
 function valOrden(v,col){
-  const s=String(v==null?'':v).trim();
+  const s=String(v==null?'':v).replace(/<[^>]*>.*$/,'').trim();
   // Fechas dd/mm/aaaa → clave comparable
   const f=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if(f)return f[3]+f[2]+f[1];
@@ -925,7 +947,11 @@ function valOrden(v,col){
   if(m2){const nn=parseFloat(m2[1].replace(/,/g,''));if(!isNaN(nn))return nn;}
   return s.toUpperCase();
 }
+const ANCHAS=['FALTANTES','RIESGO','PEDIDO_PROPUESTO','TARGET'];
+const TBLD={};   // datos de cada tabla (para reordenar o ver todas sin volver a pintar todo el resumen)
+const TBL_LIM=60;
 function tablaHTML(id,cols,items){
+  TBLD[id]={cols,items};
   const st=TBL[id]||(TBL[id]={col:null,dir:1,anchos:{}});
   let filas=items.slice();
   if(st.col&&cols.includes(st.col)){
@@ -940,14 +966,20 @@ function tablaHTML(id,cols,items){
     const flecha=act?(st.dir===1?'▲':'▼'):'⇅';
     return `<th class="${act?'sorted':''}${numCol[k]?' num':''}"${w} onclick="ordenarTabla('${id}','${k.replace(/'/g,"\\'")}')" title="Clic para ordenar · arrastra el borde para ajustar ancho">${k}<span class="arw">${flecha}</span><span class="rsz" onmousedown="iniciarResize(event,'${id}','${k.replace(/'/g,"\\'")}')"></span></th>`;
   }).join('');
-  const tb=filas.map(it=>'<tr>'+cols.map(k=>`<td class="${numCol[k]?'num':''}" title="${String(it[k]??'').replace(/"/g,'&quot;')}">${it[k]??''}</td>`).join('')+'</tr>').join('');
-  return `<table data-tid="${id}"><tr>${th}</tr>${tb}</table>`;
+  const lim=st.todas?filas.length:TBL_LIM;
+  const tb=filas.slice(0,lim).map(it=>'<tr>'+cols.map(k=>{const v=it[k]??'',sv=String(v);return `<td class="${numCol[k]?'num':''}"${sv.length>28&&sv.indexOf('<')<0?` title="${sv.replace(/"/g,'&quot;')}"`:''}>${v}</td>`;}).join('')+'</tr>').join('');
+  const mas=filas.length>lim?`<tr><td colspan="${cols.length}" style="text-align:center;padding:6px"><button class="res-more" onclick="verTodas('${id}')">Ver las ${filas.length} filas</button></td></tr>`:'';
+  return `<table data-tid="${id}"><tr>${th}</tr>${tb}${mas}</table>`;
 }
 function ordenarTabla(id,col){
   const st=TBL[id]||(TBL[id]={col:null,dir:1,anchos:{}});
   if(st.col===col)st.dir=-st.dir; else{st.col=col;st.dir=1;}
-  renderResumen();
+  repintarTabla(id);
 }
+function verTodas(id){(TBL[id]||(TBL[id]={col:null,dir:1,anchos:{}})).todas=true;repintarTabla(id);}
+// Repinta solo esa tabla (antes se volvía a pintar todo el resumen con su gráfica en cada clic)
+function repintarTabla(id){const el=document.querySelector(`table[data-tid="${id}"]`),d=TBLD[id];
+  if(!el||!d){renderResumen();return;}const tmp=document.createElement('div');tmp.innerHTML=tablaHTML(id,d.cols,d.items);el.replaceWith(tmp.firstElementChild);}
 function iniciarResize(ev,id,col){
   ev.stopPropagation();ev.preventDefault();
   const th=ev.target.parentElement;
