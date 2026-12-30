@@ -47,6 +47,15 @@ h1{font-size:20px;font-weight:700;color:#1a2035}
 .kpi-lbl{font-size:10px;color:#6b7a99;text-transform:uppercase;letter-spacing:.8px}
 .kpi-val{font-size:22px;font-weight:700;margin-top:3px;color:var(--kc)}
 .kpi-foot{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.k27{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-top:8px}
+.k27 .lb{font-size:11px;color:#5b4a99;font-weight:700;display:flex;flex-direction:column;justify-content:center;padding:4px 10px 4px 2px;max-width:170px;line-height:1.3}
+.k27 .lb small{font-weight:400;color:#6b7a99;font-size:10px}
+.k27 .mk{background:#faf8ff;border:1px dashed #c9bfee;border-radius:9px;padding:6px 12px;min-width:118px;border-left:3px solid var(--kc)}
+.k27 .mk .t{font-size:9.5px;color:#6b7a99;text-transform:uppercase;letter-spacing:.6px}
+.k27 .mk .v{font-size:16px;font-weight:700;color:#1e293b;margin-top:1px}
+.k27 .mk .v .d{font-size:11px;font-weight:700;margin-left:4px}
+.k27 .mk .v .d.up{color:#b42318}.k27 .mk .v .d.dn{color:#166534}.k27 .mk .v .d.eq{color:#94a3b8}
+.k27 .mk .s{font-size:10px;color:#6b7a99;margin-top:1px}
 .ktag{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;cursor:help}
 .kdn{background:#e8f5e9;color:#2e7d32}.kup{background:#fdecea;color:#c0392b}
 .tabs{display:flex;gap:6px;margin:0 0 16px;flex-wrap:wrap}
@@ -207,6 +216,7 @@ select{padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;font-size:1
       <span id="date-info" style="font-size:11px;color:#6b7a99"></span>
     </div>
     <div class="kpis" id="kpis"></div>
+    <div id="kpis27"></div>
   </div>
 
   
@@ -541,6 +551,27 @@ function updateKPIs(comp, cl){
     <div class="kpi" style="--kc:#3a9688"><div class="kpi-lbl">🔵 Lenta Rotación</div><div class="kpi-val">${clV('LENTA ROTACIÓN')}</div></div>
     <div class="kpi" style="--kc:#7b68c8"><div class="kpi-lbl">⭐ Sagrados</div><div class="kpi-val">${clV('SAGRADOS')}</div></div>
     ${cH!==null?`<div class="kpi" style="--kc:#1e3a5f"><div class="kpi-lbl">🔍 Claves analizadas</div><div class="kpi-val">${cH.toLocaleString()}</div></div>`:''}`;
+  pintar27(comp,ufF,clV);
+}
+// ── Clasificación 2027 (aviso): cómo quedarían hoy los faltantes por clasificación si ya aplicara la nueva ──
+// Solo cambia en qué clasificación cuenta cada faltante (el total es el mismo: tiempos y meses objetivo no cambian).
+let C27=null,C27c=false;
+async function pintar27(comp,ufF,clV){
+  const box=document.getElementById('kpis27');if(!box)return;
+  if(!C27c){C27c=true;try{const sb=window.__SB||(window.__SB=window.supabase.createClient(window.SB_URL,window.SB_KEY));C27=await P.clasif27(sb);}catch(e){C27=null;}}
+  const F=(G.faltDia||{})[ufF];
+  if(!C27||!C27.on||!F){box.innerHTML='';return;}
+  const K={SAGRADOS:'SAGRADOS',ALTA:'ALTA ROTACIÓN',MEDIA:'MEDIA ROTACIÓN',LENTA:'LENTA ROTACIÓN'};
+  const hoy={},n27={},ent={},sal={};Object.values(K).forEach(k=>{hoy[k]=0;n27[k]=0;ent[k]=[];sal[k]=[];});
+  F.forEach(a=>{if(comp&&!(a[3]===comp||P.mismoComp(a[3],comp)))return;
+    const x=C27.m.get(String(a[0]).trim()),r0=K[P.rotCorta(a[4])],r1=x&&x.rot===P.rotCorta(a[4])?K[x.rot27]:r0;
+    if(r0)hoy[r0]++;if(r1)n27[r1]++;
+    if(r0!==r1){if(r1)ent[r1].push(a[0]);if(r0)sal[r0].push(a[0]);}});
+  const orden=[['ALTA ROTACIÓN','🔴 Alta','#c0582a'],['MEDIA ROTACIÓN','🟡 Media','#b8952a'],['LENTA ROTACIÓN','🔵 Lenta','#3a9688'],['SAGRADOS','⭐ Sagrados','#7b68c8']];
+  const cambian=Object.values(ent).reduce((t,a)=>t+a.length,0);
+  box.innerHTML=`<div class="k27"><div class="lb">🔄 Si hoy aplicara la clasificación 2027<small>${cambian?cambian+' faltantes cambiarían de clasificación; el total es el mismo. El bono sigue con la actual.':'Ningún faltante de hoy cambia de clasificación.'}</small></div>`+
+    orden.map(([k,l,c])=>{const d=n27[k]-hoy[k],base=clV?clV(k):hoy[k],v=base+d,tit=(ent[k].length?'Entran: '+ent[k].slice(0,15).join(', ')+(ent[k].length>15?'…':''):'')+(sal[k].length?(ent[k].length?'\n':'')+'Salen: '+sal[k].slice(0,15).join(', ')+(sal[k].length>15?'…':''):'');
+      return `<div class="mk" style="--kc:${c}" title="${tit}"><div class="t">${l} con 2027</div><div class="v">${v}<span class="d ${d>0?'up':d<0?'dn':'eq'}">${d>0?'▲ +'+d:d<0?'▼ '+d:'= igual'}</span></div><div class="s">hoy ${base}${ent[k].length||sal[k].length?' · entran '+ent[k].length+' · salen '+sal[k].length:''}</div></div>`;}).join('')+'</div>';
 }
 
 // ── SERVER LOAD ───────────────────────────────────────────────────────────────
