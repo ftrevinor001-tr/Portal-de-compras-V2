@@ -54,6 +54,7 @@
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
+    clasif:'actual',        // clasificación oficial (rotación y ABC) del archivo de tiempos: 'actual' o '2027' (columnas CLASIFICACION NUEVA 2027 / ABC 2027)
     edFuente:'rp0107',    // de dónde salen las entregas directas del mes: rp0107 (entradas + observación del RP01-23) o compras (Compras_por_ID)
     edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'],
     edOcSi:['114616'], // OCs que sí son entrega directa (ganan sobre el tipo definido a mano en producción)
@@ -143,11 +144,11 @@
     return{folios:m,n:m.size,lineas:n,estatus:est,desde:desde,hasta:hasta};
   };
   C.leer.tiempos=function(aoa,h){
-    var c=function(n){return col(h,n);},iK=c('ID'),iTE=c('TIEMPO DE ENTREGA NUEVO'),iOB=c('PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)'),iR=c('CLASIFICACION NUEVA'),iA=c('CLASIFICACION ABC NUEVA'),iC=c('COMPRADOR'),iD=c('DESCRIPCION');
+    var c=function(n){return col(h,n);},iK=c('ID'),iTE=c('TIEMPO DE ENTREGA NUEVO'),iOB=c('PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)'),iR=c('CLASIFICACION NUEVA'),iA=c('CLASIFICACION ABC NUEVA'),iC=c('COMPRADOR'),iD=c('DESCRIPCION'),iR7=c('CLASIFICACION NUEVA 2027'),iA7=c('CLASIFICACION NUEVA ABC 2027');
     var m=new Map(),dup=[];
     for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;if(m.has(k))dup.push(k);
-      m.set(k,{clave:k,te:P.num(r[iTE]),obj:P.num(r[iOB]),rot:txt(r[iR]),abc:txt(r[iA]),comp:iC>=0?N(r[iC]):'',desc:iD>=0?txt(r[iD]):''});}
-    return{claves:m,n:m.size,duplicadas:dup};
+      m.set(k,{clave:k,te:P.num(r[iTE]),obj:P.num(r[iOB]),rot:txt(r[iR]),abc:txt(r[iA]),comp:iC>=0?N(r[iC]):'',desc:iD>=0?txt(r[iD]):'',rot27:iR7>=0?txt(r[iR7]):'',abc27:iA7>=0?txt(r[iA7]):''});}
+    return{claves:m,n:m.size,duplicadas:dup,con2027:iR7>=0};
   };
   C.leer.rp0609=function(aoa,h){
     var c=function(n){return col(h,n);},iK=c('CLAVE'),iG=c('GRUPO'),iS=c('SUBGRUPO'),iSS=c('SUB SUBGRUPO'),iEV=c('ESTATUS VTA'),iEC=c('ESTATUS COMPRA'),iC=c('COMPRADOR');
@@ -185,14 +186,14 @@
 
   // Para guardar en la base los reportes periódicos (solo lo que usa el cálculo) y volverlos a leer
   C.compactar=function(id,d){
-    if(id==='tiempos')return[...d.claves.values()].map(function(x){return[x.clave,x.te,x.obj,x.rot,x.abc,x.comp];});
+    if(id==='tiempos')return[...d.claves.values()].map(function(x){return[x.clave,x.te,x.obj,x.rot,x.abc,x.comp,x.rot27||'',x.abc27||''];});
     if(id==='rp0124')return[...d.folios.values()].map(function(x){return[x.folio,x.estatus,x.oc,x.fecha];});
     if(id==='rp0609')return[...d.claves.values()].filter(function(x){return x.estC!=='BAJA';}).map(function(x){return[x.clave,x.comp,x.grupo,x.subgrupo,x.subsub,x.estC,x.estV];});
     return null;
   };
   C.expandir=function(id,rows){
     var m=new Map();
-    if(id==='tiempos')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),te:r[1],obj:r[2],rot:r[3]||'',abc:r[4]||'',comp:r[5]||''});});
+    if(id==='tiempos')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),te:r[1],obj:r[2],rot:r[3]||'',abc:r[4]||'',comp:r[5]||'',rot27:r[6]||'',abc27:r[7]||''});});
     if(id==='rp0124'){(rows||[]).forEach(function(r){m.set(Number(r[0]),{folio:Number(r[0]),estatus:r[1]||'',oc:r[2],fecha:r[3]||null});});return{folios:m,n:m.size};}
     if(id==='rp0609')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),comp:r[1]||'',grupo:r[2]||'',subgrupo:r[3]||'',subsub:r[4]||'',estC:r[5]||'',estV:r[6]||''});});
     return{claves:m,n:m.size};
@@ -298,7 +299,7 @@
       var tol=u.umin&&u.umin!=='PIEZA'?(Number(cfg.margenBV)||0)/100:0;  // la tolerancia solo aplica a lo que se mide; en piezas no
       if(cfg.exMinBV&&fBV>1&&ex>0&&ex<fBV*(1-tol)-1e-9){ex=0;bajoBV=true;}
       var b=Math.round((bo.get(k)||0)*1000)/1000;
-      var rot=t?t.rot:'',motivo='';
+      var c27=cfg.clasif==='2027'&&t&&t.rot27,rot=t?(c27?t.rot27:t.rot):'',motivo='';
       if(cfg.sinCompra){
         var fueraSC=false;
         if(noC.indexOf(k)>=0){fueraSC=true;motivo='en la lista «No cuentan aunque tengan entrada» (lleva propuesta)';ins.push(k);}
@@ -314,7 +315,7 @@
         else if(cfg.rotTrasCompra==='nuevos'&&H.primera&&H.primera.get(k)){var d=(new Date(fecha+'T12:00:00')-new Date(H.primera.get(k)+'T12:00:00'))/864e5;if(d>=0&&d<(cfg.diasNuevos||90)){rot='NUEVOS';motivo='primera compra hace '+Math.round(d)+' días';}}
       }
       var comp=cfg.comprador==='tiempos'?((t&&t.comp)||(e&&e.comp)||''):((e&&e.comp)||(t&&t.comp)||'');
-      filas.push({fecha:fecha,clave:k,nombre:u.desc,marca:u.marca,unidad:u.umin,abc:t?t.abc:'',ex:ex,grupo:u.grupo||(e&&e.grupo)||'',subgrupo:u.subgrupo||(e&&e.subgrupo)||'',subsub:u.subsub||(e&&e.subsub)||'',
+      filas.push({fecha:fecha,clave:k,nombre:u.desc,marca:u.marca,unidad:u.umin,abc:t?(c27&&t.abc27?t.abc27:t.abc):'',ex:ex,grupo:u.grupo||(e&&e.grupo)||'',subgrupo:u.subgrupo||(e&&e.subgrupo)||'',subsub:u.subsub||(e&&e.subsub)||'',
         comprador:comp,rot:rot,exSis:exSis,fBV:fBV,ubv:u.ubv,bajoBV:bajoBV,te:t?t.te:null,obj:t?t.obj:null,bo:b,estC:u.estC,estV:u.estV,motivoRot:motivo,sinInd:exInd.has(k)});
     });
     filas.sort(function(a,b){return a.clave-b.clave;});

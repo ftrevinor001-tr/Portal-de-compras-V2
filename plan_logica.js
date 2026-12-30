@@ -1277,6 +1277,25 @@ P.estFuera=e=>P.R.EST_FUERA.includes(P.norm(e));
 // Seguimiento, Riesgo del día): claves restringidas activas (30 días desde que se autorizaron) + «Clave fuera de indicadores y
 // bono» de las Exclusiones puntuales vigentes hoy (desde/hasta). Se compara SOLO por clave (el nombre del comprador puede venir
 // distinto: MARITZA / MARITZA HERNANDEZ). Regresa Set de claves como texto.
+// Clasificación 2027 (aviso): plan_config 'clasif_2027' (lo guarda la carga del archivo de tiempos) y la variable «clasif» de la carga.
+// Regresa {on, oficial, m: Map clave→{rot,abc,rot27,abc27,comp,desc,dir}}  dir: 1 sube · -1 baja · 0 solo cambia el ABC o pasa de/a Nuevos
+P.ROT_ORD=['SAGRADOS','ALTA','MEDIA','LENTA'];
+P.rotCorta=x=>P.norm(x).replace(/\s*ROTACION\s*/,'').trim()||'SIN CLASIFICACION';
+P.clasif27=(sb,forzar)=>{
+  if(!forzar&&P._c27)return P._c27;
+  P._c27=(async()=>{const out={on:false,oficial:'actual',m:new Map()};
+    try{const[a,b]=await Promise.all([sb.from('plan_config').select('valor').eq('id','clasif_2027').maybeSingle(),sb.from('lab_carga_config').select('valor').eq('id','cargas').maybeSingle()]);
+      out.oficial=(b.data&&b.data.valor&&b.data.valor.clasif)||'actual';
+      const cam=(a.data&&a.data.valor&&a.data.valor.cambios)||{};
+      Object.keys(cam).forEach(k=>{const[r,ab,r7,a7,cp,ds]=cam[k];const x=P.ROT_ORD.indexOf(P.rotCorta(r)),y=P.ROT_ORD.indexOf(P.rotCorta(r7));
+        out.m.set(String(k),{rot:P.rotCorta(r),abc:ab||'',rot27:P.rotCorta(r7),abc27:a7||'',comp:cp||'',desc:ds||'',dir:x>=0&&y>=0&&x!==y?(y<x?1:-1):0});});
+      out.on=out.oficial!=='2027'&&out.m.size>0;out.actualizado=a.data&&a.data.valor&&a.data.valor.actualizado;}catch(e){}
+    return out;})();
+  return P._c27;
+};
+// Texto corto para tablas: «▲ ALTA (A)» si cambia, '' si no
+P.txt27=(C,clave)=>{if(!C||!C.on)return'';const x=C.m.get(String(clave).trim());if(!x)return'';
+  return(x.dir>0?'▲ ':x.dir<0?'▼ ':'• ')+(x.rot27!==x.rot?x.rot27:'')+(x.abc27&&x.abc27!==x.abc?(x.rot27!==x.rot?' ':'')+'('+x.abc+'→'+x.abc27+')':'');};
 P.clavesExcluidas=(sb,forzar)=>{
   if(!forzar&&P._ce&&Date.now()-P._ceT<60000)return P._ce;P._ceT=Date.now();
   P._ce=(async()=>{const S=new Set(),hoy=new Date().toISOString().slice(0,10);

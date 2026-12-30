@@ -6,7 +6,7 @@
 <title>Planeación e indicadores</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261228b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261229a" charset="utf-8"></script>
 <script src="lab_mayoreo.js?v=20261222a" charset="utf-8"></script>
 <script src="red_tiendas.js?v=20261222a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
@@ -692,10 +692,10 @@ function graficaMeses(arr,agot,parte,pprod){
   });
   return s+'</svg><div class="mut sm">Pasa el cursor por cada barra para ver el detalle. ⛔ = mes agotado · ED = se restó entrega directa · rayado = mes descartado'+(parte&&Object.keys(parte).length?' · <span style="color:#f97316">■</span> venta de la clave sustituida':'')+'.</div>';
 }
-async function excelDetalle(){await P.uniCargar(sb);
+async function excelDetalle(){await P.uniCargar(sb);let C27=null;try{C27=await P.clasif27(sb);}catch(e){}
   const lq=listaClaves(S.f.q),DFx=lq?DF.filter(([id])=>!esComp(id)):DF;
   const rows=filtrarClaves(S.claves,{...S.f,comp:null,base:S.base}).filter(r=>MS.pasa(r,DFx));
-  const out=rows.map(r=>({'BO':S.conBO?'con BO':'sin BO','Clave':r.c,'Descripción':r.n,'Marca':r.m,'Grupo':r.g,'Comprador':r.comp,'Rotación':r.rot,'Unidad':r.u,'Existencia':r.ex,'Existencia CEDI':r.exC!=null?r.exC:r.ex,'Resguardo':r.rs||0,'BO CEDI':r.bo,'BO total':r.boT,'OCs abiertas':(S.ocs[r.c]||[]).length,...ocXls(r),
+  const out=rows.map(r=>({'BO':S.conBO?'con BO':'sin BO','Clave':r.c,'Descripción':r.n,'Marca':r.m,'Grupo':r.g,'Comprador':r.comp,'Rotación':r.rot,...(C27&&C27.on?{'Clasificación 2027':P.txt27(C27,r.c)}:{}),'Unidad':r.u,'Existencia':r.ex,'Existencia CEDI':r.exC!=null?r.exC:r.ex,'Resguardo':r.rs||0,'BO CEDI':r.bo,'BO total':r.boT,'OCs abiertas':(S.ocs[r.c]||[]).length,...ocXls(r),
     'Consumo antecedente':r.A,'Meses antecedente':mesesDe(r,'A'),'Estatus antecedente':estDe(r,'A'),'Consumo pronóstico':r.P,'Meses pronóstico':mesesDe(r,'P'),'Estatus pronóstico':estDe(r,'P'),
     'Variación pronóstico vs antecedente':tempDe(r).v,'Temporada':P.TEMP_L[tempDe(r).t],'Cambia estatus':cambia(r)?'SÍ':'','Empeora con pronóstico':empeora(r)?'SÍ':'','Demanda portal':r.D,'Base demanda':r.bD,'Meses portal':r.mi,'Estatus portal':r.est,
     'Costo unitario':costoDe(r),'Afectación $ por mes (demanda portal)':impDe(r,'D'),'Objetivo (meses)':r.pm,'T. entrega (meses)':r.lt,'N meses':r.N,'Propuesta antecedente':r.sA,'Propuesta pronóstico':r.sP,'Propuesta portal':r.s,'Propuesta con empaque':r.sE,'Empaque':r.eT,

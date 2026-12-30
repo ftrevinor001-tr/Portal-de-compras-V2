@@ -666,6 +666,7 @@ async function cargarResumenReal(){
   RES.alarmas=a.data;
   // V2: Riesgo, Sobre inventario, Pedidos propuestos, Target y OTIF salen del cálculo del portal
   RES.base=a.data;
+  try{RES.c27=await P.clasif27(sb,true);}catch(e){RES.c27=null;}
   try{RES._marcas=null;RES.v2=await RESUMEN_V2.cargar(sb);RES.alarmas=RESUMEN_V2.aplicar(RES.base,RES.v2,resConBO());}
   catch(e){console.warn('Mi Resumen V2:',e);RES.v2err=e.message||String(e);}
   RES.resumen=d.data?d.data.payload:null;RES.t=Date.now();
@@ -684,6 +685,46 @@ async function cargarResumenReal(){
   renderResumen();
   // Cargar incidencias (async, desde GitHub) y re-render cuando lleguen
   // (Incidencias retirado oct-2026)
+}
+// ═══════════ CLASIFICACIÓN 2027 (aviso a compradores) ═══════════
+function filas27(comp){
+  const C=RES.c27;if(!C||!C.on)return[];
+  const est=new Map(((RES.v2&&RES.v2.claves)||[]).map(r=>[String(r.c),r]));
+  const out=[];C.m.forEach((x,k)=>{const e=est.get(k);const cp=(e&&e.comp)||x.comp||'';
+    if(comp&&comp!=='GENERAL'&&!mismoComprador(comp,cp))return;
+    out.push({Clave:k,'Descripción':(e&&e.n)||x.desc||'',Marca:(e&&e.m)||'',Comprador:cp,'Actual':x.rot+(x.abc?' ('+x.abc+')':''),'2027':x.rot27+(x.abc27?' ('+x.abc27+')':''),
+      'Cambio':x.dir>0?'▲ SUBE':x.dir<0?'▼ BAJA':x.rot!==x.rot27?'• CAMBIA':'• SOLO ABC','Estatus hoy':(e&&e.est)||'',_d:x.dir,_r:x.rot!==x.rot27});});
+  return out.sort((a,b)=>(a.Cambio<b.Cambio?-1:a.Cambio>b.Cambio?1:0)||String(a.Clave).localeCompare(String(b.Clave),undefined,{numeric:true}));
+}
+function card27(comp){
+  const C=RES.c27;if(!C||!C.on)return'';
+  const F=filas27(comp);const cnt=a=>({n:a.filter(r=>r._r).length,up:a.filter(r=>r._d>0).length,dn:a.filter(r=>r._d<0).length,abc:a.filter(r=>!r._r).length,
+    fal:a.filter(r=>r._r&&r['Estatus hoy']==='FALTANTE').length,rsg:a.filter(r=>r._r&&r['Estatus hoy']==='RIESGO').length});
+  const t=cnt(F);
+  let body=`<p style="font-size:12.5px;color:#334155;margin:0 0 8px">Pronto se actualiza la clasificación de las claves resurtibles. <b>Mientras no se libere al 100%, el bono, los faltantes, el riesgo y las alarmas se miden con la clasificación actual.</b> En las tablas de Mi Resumen la columna <b>«Clasif. 2027»</b> marca las claves que cambian (▲ sube · ▼ baja · • solo cambia la letra ABC).</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px">
+      <span style="background:#eef2ff;border-radius:12px;padding:4px 12px"><b>${t.n}</b> cambian de rotación</span>
+      <span style="background:#e7f6ec;color:#166534;border-radius:12px;padding:4px 12px">▲ <b>${t.up}</b> suben</span>
+      <span style="background:#fdf0e3;color:#9a3412;border-radius:12px;padding:4px 12px">▼ <b>${t.dn}</b> bajan</span>
+      <span style="background:#f1f5f9;border-radius:12px;padding:4px 12px"><b>${t.abc}</b> solo cambia la letra ABC</span>
+      <span style="background:#fde8e8;color:#991b1b;border-radius:12px;padding:4px 12px">de las que cambian, hoy <b>${t.fal}</b> en faltante y <b>${t.rsg}</b> en riesgo</span>
+      <button onclick="excel27()" style="margin-left:auto;padding:4px 12px;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer">⬇️ Excel</button></div>`;
+  if(comp==='GENERAL'){
+    const comps=[...new Set(F.map(r=>r.Comprador).filter(Boolean))].sort();
+    const items=comps.map(c=>{const x=cnt(F.filter(r=>r.Comprador===c));return{Comprador:c,'Cambian':x.n,'▲ Suben':x.up,'▼ Bajan':x.dn,'Solo ABC':x.abc,'Hoy en faltante':x.fal,'Hoy en riesgo':x.rsg};}).filter(r=>r.Cambian||r['Solo ABC']);
+    body+='<div class="alist">'+tablaHTML('C27G',Object.keys(items[0]||{Comprador:''}),items)+'</div>';
+  }else{
+    const items=F.slice(0,400).map(({_d,_r,Comprador,...r})=>r);
+    body+=items.length?'<div class="alist">'+tablaHTML('C27',Object.keys(items[0]),items)+'</div>'+(F.length>400?`<p style="font-size:11px;color:#94a3b8;margin-top:6px">Mostrando 400 de ${F.length}. Todas están en el Excel.</p>`:''):'<p style="font-size:12px;color:#64748b">A este comprador no le cambia ninguna clave. ✅</p>';
+  }
+  return `<div class="res-card full" id="card-C27"><h3>🔄 Clasificación 2027 · aviso <span class="badge b-baja">${t.n+t.abc}</span> <span style="margin-left:auto;font-size:10px;color:#94a3b8">Archivo de tiempos${C.actualizado?' · '+String(C.actualizado).slice(0,10).split('-').reverse().join('/'):''}</span></h3>${body}</div>`;
+}
+function excel27(){
+  const comp=document.getElementById('res-comp').value,F=filas27(comp).map(({_d,_r,...r})=>r);
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(F);ws['!cols']=[{wch:8},{wch:42},{wch:14},{wch:20},{wch:20},{wch:20},{wch:11},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,ws,'Clasificación 2027');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Clasificación 2027 (aviso)'],['Actual = la que usa hoy el portal (bono, faltantes, riesgo y alarmas).'],['2027 = la nueva; se vuelve oficial cuando Admin cambie la variable «Clasificación oficial» a 2027.'],['▲ SUBE / ▼ BAJA = cambia la rotación · • SOLO ABC = misma rotación, cambia la letra.'],['Estatus hoy = estatus de la clave en el último cálculo del portal.']]),'Notas');
+  XLSX.writeFile(wb,'Clasificacion_2027_'+(comp==='GENERAL'?'GENERAL':comp.replace(/\s+/g,'_'))+'.xlsx');
 }
 function fmtMes(m){const M=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];const[y,mm]=m.split('-');return M[+mm]+' '+y.slice(2);}
 function togMes(el){const m=el.dataset.m;
@@ -752,7 +793,11 @@ async function cargarIncidencias(){
 const fmtMXN=v=>'$'+(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
 
 // Mi Resumen: toda tabla con Clave lleva la Marca (oct-2026). Si el renglón no la trae, se toma del cálculo del portal.
-function conMarca(items){
+function conMarca(items){return con27(conMarca0(items));}
+// Columna «Clasif. 2027» (solo mientras la 2027 es aviso): vacía si la clave no cambia
+function con27(items){if(!RES.c27||!RES.c27.on||!items||!items.length||!('Clave' in items[0])||('Clasif. 2027' in items[0]))return items||[];
+  return items.map(it=>({...it,'Clasif. 2027':P.txt27(RES.c27,it.Clave)}));}
+function conMarca0(items){
   if(!items||!items.length||!('Clave' in items[0])||('Marca' in items[0]))return items||[];
   const mp=RES._marcas||(RES._marcas=new Map(((RES.v2&&RES.v2.claves)||[]).map(r=>[String(r.c),r.m||''])));
   return items.map(it=>{const o={};let puesto=false;const keys=Object.keys(it);const tras=keys.includes('Nombre')?'Nombre':keys.includes('Descripción')?'Descripción':'Clave';
@@ -803,7 +848,7 @@ function renderResumen(){
     `<div class="kpi-grid">${kpis}</div>`+
     `<p style="max-width:1600px;margin:0 auto 12px;font-size:11px;color:#94a3b8">Al corte del ${uf?uf.split('-').reverse().join('/'):'último Excel cargado'}${RES.v2&&RES.v2.fecha?' · cálculo del portal al '+RES.v2.fecha.split('-').reverse().join('/'):''} · leído a las ${RES.t?new Date(RES.t).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):'—'} · las alarmas reflejan el estado actual; el filtro de meses aplica a la gráfica de evolución.</p>`+
     (RES.v2&&RES.v2.fecha&&uf&&RES.v2.fecha>uf?`<div style="max-width:1600px;margin:-4px auto 12px;padding:10px 14px;border-radius:10px;background:#fdf3d8;border:1px solid #f0d58a;color:#7c4a03;font-size:12.5px">⚠️ <b>Faltantes, faltantes nuevos, prolongados y OCs</b> están al <b>${uf.split('-').reverse().join('/')}</b>, pero el cálculo del portal ya va al <b>${RES.v2.fecha.split('-').reverse().join('/')}</b> (riesgo, sobre inventario, pedidos propuestos, Target y OTIF). Para ponerlos al día carga el Excel del día con <b>📂 Cargar Excel (Admin)</b> (no solo en Cálculo diario) y revisa que la carga termine con «🎉 LISTO».</div>`:'')+
-    `<div class="res-grid">${chartHtml}${cards}</div>`;
+    `<div class="res-grid">${card27(comp)}${chartHtml}${cards}</div>`;
   pintarChart(comp);
 }
 // Construye el HTML de la gráfica de incidencias por comprador y la tabla del comprador seleccionado
@@ -3016,6 +3061,7 @@ async function tgCargar(forzar){
   st.textContent='⏳ leyendo cálculo del portal…';
   try{
     const D=await tgDatosPortal(forzar);
+    try{TG.c27=await P.clasif27(sb);}catch(e){TG.c27=null;}
     const [S,tot]=await Promise.all([segLeer(D.faltB.map(r=>String(r.clave).trim()),D.inicio),tgTotalesPortal(D.fB)]);
     // Quitar de la tendencia las claves excluidas (cada una cuenta en los días de su racha de faltante hasta hoy)
     (D.exFalt||[]).forEach(x=>{Object.keys(tot).forEach(f=>{if(f<=D.fB&&(!x.eD||f>=x.eD)&&tot[f]>0)tot[f]--;});});
@@ -3058,6 +3104,8 @@ function genTg2(){
   const nRes=resInv.length;
   L.push(`🆕 Faltantes nuevos (hoy): ${nuevas.length}   ✅ Resueltos c/inventario: ${nRes}`);
   if(nuevas.length)L.push(`   ${tgClsCuenta(nuevas)}`);
+  if(TG.c27&&TG.c27.on){let n=0,u=0,d=0;TG.c27.m.forEach(x=>{if(x.rot!==x.rot27){n++;if(x.dir>0)u++;else if(x.dir<0)d++;}});
+    if(n)L.push(`🔄 Clasificación 2027: ${n} claves cambian de rotación (▲${u} suben · ▼${d} bajan). El bono sigue con la actual; revisa las tuyas en Mi Resumen.`);}
 
   const grp=rows=>{const m={};rows.forEach(r=>{const c=tgComp(r);(m[c]=m[c]||[]).push(r);});return Object.entries(m).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));};
   const seg=TG.seg||{}, aviso=Math.max(0,parseInt(tgV('tg-aviso'))||0), conCom=tgC('tg-coment');

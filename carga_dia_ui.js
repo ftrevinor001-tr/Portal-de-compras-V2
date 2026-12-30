@@ -76,7 +76,8 @@
     ['edOcSi','lista','OCs que SÍ son entrega directa','Folios de OC que cuentan como entrega directa aunque en producción estén marcados CEDI o la observación no lo diga.'],
     ['edOcCedi','lista','OCs que son CEDI (no entrega directa)','Folios de OC que no cuentan como entrega directa aunque la observación mencione una sucursal.'],
     ['entradasFuera','lista','Estatus de entrada que no cuentan (RP01-24)','Una entrada con este estatus no cuenta como compra (SIN COMPRA), ni en el OTIF ni en costos. Hoy: CANCELADO.'],
-    ['comprador','opc','De dónde sale el comprador','',[['rp0609','RP06-09 (comprador asignado)'],['tiempos','Archivo de tiempos']]]
+    ['comprador','opc','De dónde sale el comprador','',[['rp0609','RP06-09 (comprador asignado)'],['tiempos','Archivo de tiempos']]],
+    ['clasif','opc','Clasificación oficial (rotación y ABC)','Con «Actual» la 2027 solo se muestra como aviso a los compradores; el bono, faltantes, riesgo y alarmas se miden con la actual. Cámbiala a «2027» el día que se libere al 100%.',[['actual','Actual (CLASIFICACION NUEVA)'],['2027','Nueva 2027 (CLASIFICACION NUEVA 2027)']]]
   ];
   function pintarVars(){
     var c=CD.cfg;
@@ -199,6 +200,10 @@
           if(r.id==='rp0124'){log.msg('   Periodo del '+(d.desde||'?')+' al '+(d.hasta||'?')+' · '+Object.keys(d.estatus).map(function(e){return e+' '+F(d.estatus[e]);}).join(' · ')+' folios');
             CD.D.rp0124=C.fusionarEntradas(CD.D.rp0124,d);await guardarPeriodico('rp0124',CD.D.rp0124,f.name,d.hasta,log);}
           if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);
+          // Clasificación 2027 (aviso a compradores): claves cuya rotación o ABC cambia
+          if(r.id==='tiempos'&&d.con2027){try{var cam={},nn=0;d.claves.forEach(function(x){if(!x.rot27&&!x.abc27)return;if(P.norm(x.rot)!==P.norm(x.rot27)||P.norm(x.abc)!==P.norm(x.abc27)){cam[x.clave]=[x.rot,x.abc,x.rot27,x.abc27,x.comp,x.desc];nn++;}});
+            var r7=await sb.from('plan_config').upsert({id:'clasif_2027',valor:{cambios:cam,claves:d.n,archivo:f.name,actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+            P._c27=null;log.msg(r7.error?'   ⚠️ No se guardó la clasificación 2027: '+r7.error.message:'   🔄 Clasificación 2027: '+F(nn)+' claves cambian de rotación o ABC (se muestran como aviso; el bono sigue con la actual)',r7.error?'w':undefined);}catch(e){}}
           // Claves que no se consideran en ninguna parte del portal (estatus de compra del RP06-09: insumos, regalos, SW, sobrepedido, descontinuadas…)
           if(r.id==='rp0609'&&d.claves){try{var cf=[];d.claves.forEach(function(x){if(P.estFuera(x.estC))cf.push(x.clave);});cf.sort(function(a,b){return a-b;});
             var rc=await sb.from('plan_config').upsert({id:'claves_fuera',valor:{estatus:P.R.EST_FUERA,claves:cf,fuente:'RP06-09',actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
