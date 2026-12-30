@@ -2056,6 +2056,22 @@ async function histExcel(){
   }catch(e){err.style.display='block';err.style.color='#c0392b';err.textContent='Error: '+e.message;}
   finally{btn.disabled=false;}
 }
+// Lee el archivo de un mes antes de agregarle días. Solo si de verdad no existe se empieza uno nuevo: si existe y no se puede leer,
+// o le falta algún día que ya se había archivado, se detiene para no guardar encima un archivo incompleto.
+async function leerArchivoMes(mes,yaArch){
+  const{data,error}=await sb.storage.from('respaldos').list(HIST_PREF,{limit:1000});
+  if(error)throw new Error('no se pudo revisar si existe el archivo de '+mes+': '+error.message);
+  if(!(data||[]).some(o=>o.name===mes+'.json.gz')){
+    if(yaArch.length)throw new Error('no aparece el archivo de '+mes+', que ya tenía '+yaArch.length+' día(s) archivados');
+    return{mes,cols:ARCH_COLS,dias:{}};
+  }
+  let A=null,causa='';
+  for(let i=0;i<3&&!(A&&A.dias);i++){if(i)await new Promise(r=>setTimeout(r,1500));try{A=await leerGzJSON(HIST_PREF+'/'+mes+'.json.gz');}catch(e){causa=' ('+e.message+')';}}
+  if(!A||!A.dias)throw new Error('el archivo de '+mes+' existe pero no se pudo leer'+causa);
+  const faltan=yaArch.filter(f=>!(A.dias[f]&&A.dias[f].length));
+  if(faltan.length)throw new Error('al archivo de '+mes+' le faltan días ya archivados: '+faltan.join(', '));
+  return A;
+}
 async function archivarDetalleViejo(){
   const{data:dc,error:e0}=await sb.from('dias_cargados').select('fecha,archivado').order('fecha',{ascending:true});
   if(e0)throw new Error('leer dias_cargados: '+e0.message);
@@ -2067,8 +2083,8 @@ async function archivarDetalleViejo(){
   const porMes={};viejos.forEach(f=>(porMes[f.slice(0,7)]=porMes[f.slice(0,7)]||[]).push(f));
   for(const mes of Object.keys(porMes).sort()){
     const ruta='plan/detalle_archivo/'+mes+'.json.gz';
-    let A=null;try{A=await leerGzJSON(ruta);}catch(e){}
-    if(!A||!A.dias)A={mes,cols:ARCH_COLS,dias:{}};
+    const yaArch=(dc||[]).filter(d=>d.archivado&&String(d.fecha).slice(0,7)===mes).map(d=>String(d.fecha).slice(0,10));
+    const A=await leerArchivoMes(mes,yaArch);
     for(const f of porMes[mes]){
       let ultimo='',filas=[];
       for(let p=0;p<100;p++){   // por (fecha, clave): usa el índice único y no se cuelga
@@ -2081,8 +2097,9 @@ async function archivarDetalleViejo(){
     const z=await gzipBlob(JSON.stringify(A));
     const up=await sb.storage.from('respaldos').upload(ruta,z.body,{upsert:true,cacheControl:'0',contentType:'application/octet-stream'});
     if(up.error)throw new Error('Storage ('+mes+'): '+up.error.message);
-    // Verificación: se descomprime lo que se subió y se compara el número de filas de cada día antes de borrar
-    const V=JSON.parse(z.gz?await new Response(z.body.stream().pipeThrough(new DecompressionStream('gzip'))).text():await z.body.text());
+    // Verificación: se vuelve a descargar lo que quedó en Storage y se compara el número de filas de cada día antes de borrar
+    const V=await leerArchivoMes(mes,yaArch);
+    for(const f of Object.keys(A.dias))if(((V.dias[f]||[]).length)!==A.dias[f].length)throw new Error('el archivo de '+mes+' no quedó completo para el '+f+'; no se borra nada');
     for(const f of porMes[mes]){
       const n=V&&V.dias&&V.dias[f]?V.dias[f].length:0;
       const{count,error:ec}=await sb.from('detalle_diario').select('clave',{count:'exact',head:true}).eq('fecha',f);
