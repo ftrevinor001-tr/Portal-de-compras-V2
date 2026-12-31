@@ -1903,6 +1903,13 @@ async function leerGzJSON(ruta){
   const txt=ruta.endsWith('.gz')?await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text():await data.text();
   return JSON.parse(txt);
 }
+// Lectura sin caché (para verificar justo después de subir: download() puede regresar la copia anterior)
+async function leerGzFresco(ruta){
+  try{const{data,error}=await sb.storage.from('respaldos').createSignedUrl(ruta,120);
+    if(!error&&data&&data.signedUrl){const r=await fetch(data.signedUrl+'&nc='+Date.now(),{cache:'no-store'});
+      if(r.ok){const b=await r.blob();const txt=ruta.endsWith('.gz')?await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text():await b.text();return JSON.parse(txt);}}}catch(e){}
+  return leerGzJSON(ruta);
+}
 async function bonoCongelado(){
   try{const b=await leerGzJSON(BONO_RUTA);if(b&&b.fechas&&b.fechas.length)return b;}catch(e){}
   // Primera vez: se toma del Histórico V2 ya publicado (se armó con todo el detalle) y se guarda congelado
@@ -2098,8 +2105,13 @@ async function archivarDetalleViejo(){
     const up=await sb.storage.from('respaldos').upload(ruta,z.body,{upsert:true,cacheControl:'0',contentType:'application/octet-stream'});
     if(up.error)throw new Error('Storage ('+mes+'): '+up.error.message);
     // Verificación: se vuelve a descargar lo que quedó en Storage y se compara el número de filas de cada día antes de borrar
-    const V=await leerArchivoMes(mes,yaArch);
-    for(const f of Object.keys(A.dias))if(((V.dias[f]||[]).length)!==A.dias[f].length)throw new Error('el archivo de '+mes+' no quedó completo para el '+f+'; no se borra nada');
+    // (sin caché y con reintentos: justo después de subir, a veces se recibe la copia anterior del archivo)
+    let V=null,malo='';
+    for(let i=0;i<4;i++){if(i)await new Promise(r=>setTimeout(r,2500*i));
+      try{V=await leerGzFresco(ruta);}catch(e){V=null;}
+      malo=!V||!V.dias?'no se pudo leer':(Object.keys(A.dias).find(f=>((V.dias[f]||[]).length)!==A.dias[f].length)||'');
+      if(!malo)break;}
+    if(malo)throw new Error(malo==='no se pudo leer'?'el archivo de '+mes+' no se pudo volver a leer para verificarlo; no se borra nada':'el archivo de '+mes+' no quedó completo para el '+malo+'; no se borra nada');
     for(const f of porMes[mes]){
       const n=V&&V.dias&&V.dias[f]?V.dias[f].length:0;
       const{count,error:ec}=await sb.from('detalle_diario').select('clave',{count:'exact',head:true}).eq('fecha',f);
